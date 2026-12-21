@@ -37,7 +37,7 @@ window.dash = (() => {
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(runAll); } };
   const load = (id) => {
     if (pending[id]) return; pending[id] = true;
-    fetch('data/' + id + '.json?v=20261221052237').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    fetch('data/' + id + '.json?v=20261221053244').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((j) => { raw[id] = Array.isArray(j) ? j : j.rows; }).catch((e) => { err[id] = String(e); }).finally(schedule);
   };
   const data = (id) => {
@@ -86,6 +86,12 @@ window.dash = (() => {
 .vt-filters { display:flex; flex-wrap:wrap; gap: var(--cds-gap-sm); align-items:center; }
 .vt-filters input[type=search] { font: inherit; font-size:16px; padding: 6px 10px; min-height:36px; border:1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); width: 15em; max-width:100%; }
 .vt-check { display:inline-flex; align-items:center; gap:6px; font-size: var(--cds-font-size-caption); cursor:pointer; }
+.vt-defs details { border-top:1px solid var(--color-border-line); padding: 8px 0; }
+.vt-defs details:last-child { border-bottom:1px solid var(--color-border-line); }
+.vt-defs summary { cursor:pointer; }
+.vt-defs summary b { display:inline-block; min-width: 3.2em; }
+.vt-defs p, .vt-defs ul { margin: 6px 0 0; }
+.vt-plain td, .vt-plain th { vertical-align: top; }
 .vt-status { background: var(--color-panel); border:1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); margin-bottom: var(--cds-gap-md); }
 .vt-status b { font-weight: var(--cds-font-weight-medium); }
 .vt-status p { margin: 4px 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
@@ -367,19 +373,58 @@ window.dash = (() => {
 </ul>
 </div>
 <div id='about-strategies'>
-<h2>The strategies tested</h2>
-<p>Each starts with $10,000, buys a set share of the account per copied purchase, holds it 63 trading days, never borrows and never holds more than 10% in one stock.</p>
+<h2>Rules every strategy follows</h2>
 <ul class='vt-bul'>
-<li><b>S00:</b> buy SPY, the S&amp;P 500 fund, and hold. The benchmark.</li>
-<li><b>S01:</b> copy every disclosed purchase, 2% each.</li>
-<li><b>S03:</b> each quarter, copy only the 10 members whose past purchases did best over the prior two years.</li>
-<li><b>S04:</b> copy only purchases of more than $50,000.</li>
-<li><b>S05:</b> copy purchases at least three times the member's usual size.</li>
-<li><b>S07:</b> copy only purchases reported within 14 days of the trade.</li>
-<li><b>S08:</b> copy purchases by key-committee members, 3% each. The one lead so far.</li>
-<li><b>S09:</b> the Reddit guide's rule: each January, follow only members who beat the market the year before, with at least $1M of purchases and little return lost to reporting delay.</li>
-<li><b>S18:</b> the random control: the same days, sizes and holding periods as a strategy, but with randomly picked stocks, averaged over 20 runs. A strategy that cannot beat its own random control has no real edge, even if it beats SPY.</li>
-<li><b>Same-day filter:</b> skip a purchase if its sale was already public when the purchase was reported.</li>
+<li><b>Start:</b> $10,000. No borrowing, no short selling.</li>
+<li><b>What can be copied:</b> purchases only, of listed stocks and funds with a ticker. Amended filings and rows the parser is unsure of are left out.</li>
+<li><b>When it buys:</b> at the first market open at least one hour after the filing is posted. Never on the trade date.</li>
+<li><b>Size:</b> a fixed share of the account per copied purchase (shown below), never more than 10% in one stock. If there is no cash left, the purchase is skipped; nothing is sold to make room.</li>
+<li><b>When it sells:</b> at the open 63 trading days (about three months) after buying. Anything still held at the end is sold at the last close.</li>
+<li><b>Costs:</b> 0.05% lost on every buy and sell. No buys under $1 a share.</li>
+<li><b>Random control (S18):</b> the same buy days, sizes and holding periods as the strategy it checks, with each stock swapped for one picked at random from every stock we have prices for. Run 20 times and averaged. A strategy that cannot beat its own random control has no real edge, even if it beats SPY.</li>
+</ul>
+<h2>Each strategy, exactly</h2>
+<div class='vt-defs'>
+<details><summary><b>S00</b> Buy and hold SPY</summary><p>Buy SPY, the S&amp;P 500 fund, on the first day with the whole account and hold to the end. The benchmark.</p></details>
+<details><summary><b>S01</b> Every purchase, 2% each</summary><p>Copy every disclosed purchase by any filer: House, Senate, and executive-branch officials. The plain "copy Congress" baseline.</p></details>
+<details><summary><b>S03</b> Last two years' best members, 4% each</summary><p>At the start of each quarter, score every member on their past purchases: the return beyond SPY in the three months after each purchase became public, over the prior 24 months. Only purchases whose three-month result was already known count, and a member needs at least 8. Score = sum of those returns divided by (count + 10), which pulls small samples toward zero. Follow the 10 highest scorers with a positive score until the next quarter.</p></details>
+<details><summary><b>S04</b> Large purchases, 4% each</summary><p>Copy purchases whose reported range starts at $50,001 or more.</p></details>
+<details><summary><b>S05</b> Unusually large for the member, 4% each</summary><p>Copy a purchase when its range's lower bound is at least three times the median of the same household's earlier trades, counting only trades already public, and only when there are at least 5 of them.</p></details>
+<details><summary><b>S07</b> Fresh disclosures, 3% each</summary><p>Copy purchases filed within 14 days of the trade.</p></details>
+<details open><summary><b>S08</b> Key-committee members, 3% each</summary><p>Copy a purchase when the filer is a member of Congress who sat on one of these full committees on the trade date, in any role (member, chair or ranking member):</p>
+<ul class='vt-bul'><li><b>House:</b> Financial Services, Energy and Commerce, Armed Services, Ways and Means, Appropriations.</li><li><b>Senate:</b> Banking, Commerce, Armed Services, Finance, Appropriations, Energy and Natural Resources, Health, Education, Labor and Pensions.</li></ul>
+<p>Membership is taken as of the trade date from the congress-legislators history, which starts in November 2012; earlier trades are left out rather than counted as "not on a committee". Subcommittees and executive-branch filers do not count. The committee list was fixed from published research before S08 was tested. The stock does not have to be in an industry the committee oversees (S11 below would test that).</p></details>
+<details><summary><b>S09</b> Reddit guide's "winners", 3% each</summary><p>Each January, follow a member for the year only if, over the prior 12 months: (1) their purchases beat SPY on average over three months, bought at disclosure, with at least 5 purchases; (2) they disclosed at least $1M of purchases (range lower bounds) over the prior 24 months, standing in for "portfolio over $1M"; (3) buying on the trade date instead of the disclosure date would have added no more than 2 points. Rules fixed before any result was seen.</p></details>
+<details><summary><b>Same-day filter</b></summary><p>Skip a purchase when the same household's sale of the same stock, dated on or after the purchase, was already public when the purchase was. Copying it would mean buying a position the member had already closed. Tested on S01, S08 and S09.</p></details>
+</div>
+</div>
+<div id='about-claims'>
+<h2>What others claim</h2>
+<p>Published results for copying Congress, with how each was measured. Vendor numbers are their own backtests and are not audited.</p>
+<div class='vt-scroll'><table class='vt-plain'>
+<thead><tr><th class='vt-l'>Source</th><th class='vt-l'>Claim</th><th class='vt-l'>Catch</th></tr></thead>
+<tbody>
+<tr><td class='vt-l'>Ziobrowski et al., 2004 and 2011</td><td class='vt-l'>Copying purchases beat the market by about 12% a year (Senate, 1993–98) and 6% (House, 1985–2001).</td><td class='vt-l'>Before the 2012 STOCK Act; trades, not actual holdings.</td></tr>
+<tr><td class='vt-l'>Eggers and Hainmueller, 2013</td><td class='vt-l'>Members' real portfolios lagged the market by 2–3% a year (2004–08).</td><td class='vt-l'>Contradicts the studies above.</td></tr>
+<tr><td class='vt-l'>Belmont, Sacerdote and Van Hoek (NBER)</td><td class='vt-l'>Senators show no stock-picking skill tied to their committees (2012–2020).</td><td class='vt-l'>Working paper.</td></tr>
+<tr><td class='vt-l'>Abdurakhmonov et al., 2022</td><td class='vt-l'>Senators' purchases do better when their committee oversees the company.</td><td class='vt-l'>Senate only; measured from the trade date, not a copyable portfolio. Tested by S11 below.</td></tr>
+<tr><td class='vt-l'>Wei and Zhou, 2025 (NBER, "Captain Gains")</td><td class='vt-l'>Members who become party leaders beat matched peers by about 47 points a year once in post.</td><td class='vt-l'>20 leaders; measured from the trade date. Tested by S12 below.</td></tr>
+<tr><td class='vt-l'>Baulkaran and Jain, 2025</td><td class='vt-l'>The Democratic fund (NANC) beats the Republican one, but neither beats the market significantly.</td><td class='vt-l'>Short fund history.</td></tr>
+<tr><td class='vt-l'>Quiver Quantitative, "Congress Buys"</td><td class='vt-l'>32.5% a year since April 2020; committee versions about 20%.</td><td class='vt-l'>Starts at the COVID low, when the market itself rose unusually fast. Tested by S10 below.</td></tr>
+<tr><td class='vt-l'>NANC and GOP (formerly KRUZ) funds</td><td class='vt-l'>NANC up about 30% against the S&amp;P 500's 24% since launch.</td><td class='vt-l'>Lead comes mostly from Nvidia and tech weighting; 0.74% yearly fee.</td></tr>
+<tr><td class='vt-l'>Autopilot "Pelosi Tracker"</td><td class='vt-l'>Up 54% in 2024.</td><td class='vt-l'>Self-reported; one household; includes options.</td></tr>
+<tr><td class='vt-l'>Unusual Whales yearly reports</td><td class='vt-l'>Dozens of members beat the S&amp;P each year.</td><td class='vt-l'>Picks winners after the fact. S09 shows copying last year's winners does not work.</td></tr>
+</tbody></table></div>
+<h3>Proposed next tests</h3>
+<ul class='vt-bul'>
+<li><b>S10 Quiver-style:</b> each week, hold every stock a member bought in the past 90 days, weighted by dollar amount; also run from April 2020.</li>
+<li><b>S11 Committee oversees the company:</b> S08, limited to firms in industries the committee covers.</li>
+<li><b>S12 Party leaders:</b> purchases by the Speaker, party leaders and whips.</li>
+<li><b>S13 Committee chairs:</b> chairs and ranking members of the key committees only.</li>
+<li><b>S14 Cluster buys:</b> a stock bought by 3 or more members within 30 days.</li>
+<li><b>S15 By party:</b> Democrats' and Republicans' purchases separately.</li>
+<li><b>S16 Pelosi household:</b> stocks only.</li>
+<li><b>S17 Hold until sold:</b> keep each copy until the member's sale is disclosed.</li>
 </ul>
 </div>
 <div id='about-terms'>
