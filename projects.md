@@ -3,6 +3,7 @@ layout: page
 title: Projects
 subtitle: Research, data science, AI tools and iOS apps
 permalink: /projects/
+published: false  # hidden until the section is reworked
 ---
 
 

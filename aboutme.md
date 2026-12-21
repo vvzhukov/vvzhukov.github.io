@@ -5,7 +5,7 @@ subtitle: Researcher, software engineer and data scientist
 ---
 
 **Focus areas**  
-- Image recognition, Speech recognition, Transformer Models, Language Models, Generative AI  
+- Image and speech recognition, transformer and language models, generative&nbsp;AI  
 - Business automation, Management  
 - Human performance, Science of science  
 

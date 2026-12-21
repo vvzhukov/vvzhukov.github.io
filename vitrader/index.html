@@ -26,7 +26,7 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.5 var
 [hidden]{display:none!important}
 .vt-foot{margin-top:40px;padding-top:12px;border-top:1px solid var(--color-border-line);font-size:13px;color:var(--color-fg-muted)}
 </style>
-<script src="d3.v7.9.0.min.js"></script>
+<script src="d3.v7.9.0.min.js?v=7.9.0"></script>
 <script>
 // Minimal stand-in for the dashboard runtime: loads data/<id>.json, runs drawings and calcs.
 window.dash = (() => {
@@ -37,7 +37,7 @@ window.dash = (() => {
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(runAll); } };
   const load = (id) => {
     if (pending[id]) return; pending[id] = true;
-    fetch('data/' + id + '.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    fetch('data/' + id + '.json?v=20261221052237').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((j) => { raw[id] = Array.isArray(j) ? j : j.rows; }).catch((e) => { err[id] = String(e); }).finally(schedule);
   };
   const data = (id) => {
@@ -86,6 +86,9 @@ window.dash = (() => {
 .vt-filters { display:flex; flex-wrap:wrap; gap: var(--cds-gap-sm); align-items:center; }
 .vt-filters input[type=search] { font: inherit; font-size:16px; padding: 6px 10px; min-height:36px; border:1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); width: 15em; max-width:100%; }
 .vt-check { display:inline-flex; align-items:center; gap:6px; font-size: var(--cds-font-size-caption); cursor:pointer; }
+.vt-status { background: var(--color-panel); border:1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); margin-bottom: var(--cds-gap-md); }
+.vt-status b { font-weight: var(--cds-font-weight-medium); }
+.vt-status p { margin: 4px 0 0; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
 .vt-cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cds-gap-md); }
 .vt-card { background: var(--color-panel); border:1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display:flex; flex-direction:column; gap: var(--cds-gap-xs); min-width:0; }
 .vt-label { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
@@ -221,22 +224,29 @@ window.dash = (() => {
 <div class='vt-card' id='ss-card-value'><span class='vt-label'>Sample portfolio today</span><span class='vt-big dash-skeleton' data-draw='ss_val' data-source='sample_summary' data-field='value' data-row='0'>—</span><span class='vt-note'><span data-draw='ss_ret' data-source='sample_view' data-field='s08_return' data-row='0'>—</span> since the start</span></div>
 <div class='vt-card' id='ss-card-spy'><span class='vt-label'>Same $10,000 in SPY</span><span class='vt-big dash-skeleton' data-draw='ss_spy' data-source='sample_summary' data-field='spy_value' data-row='0'>—</span><span class='vt-note'><span data-draw='ss_spyret' data-source='sample_view' data-field='spy_return' data-row='0'>—</span> since the start</span></div>
 <div class='vt-card' id='ss-card-pos'><span class='vt-label'>Stocks held now</span><span class='vt-big dash-skeleton' data-draw='ss_open' data-source='sample_summary' data-field='open_positions' data-row='0'>—</span><span class='vt-note'><span data-draw='ss_bought' data-source='sample_summary' data-field='bought' data-row='0'>—</span> bought of <span data-draw='ss_sig' data-source='sample_summary' data-field='signals' data-row='0'>—</span> signals</span></div>
+<div class='vt-card' id='ss-card-closed'><span class='vt-label'>Finished trades</span><span class='vt-big dash-skeleton' data-draw='ss_closed' data-source='sample_summary' data-field='closed' data-row='0'>—</span><span class='vt-note' data-draw='ss_closed_note' data-source='sample_summary'>—</span></div>
 </div>
 <div id='sample-chart-card'>
 <div class='vt-legend'><span><i class='vt-sw' data-draw='sw0'></i>Sample portfolio</span><span><i class='vt-sw' style='background: var(--color-fg-muted)'></i>SPY</span></div>
 <div class='vt-chart vt-short' data-draw='ss_curve' data-source='sample_curve'></div>
 </div>
 <p class='vt-note'>At 3% a position the account is fully invested after about 33 buys, so <span data-draw='ss_skip' data-source='sample_summary' data-field='skipped_no_cash' data-row='0'>—</span> later signals were skipped for lack of cash. Six months is far too short to judge a strategy.</p>
-<h3>Holdings</h3>
+<div class='vt-head'><h3>Trades</h3>
+<div class='vt-filters'>
+<select class='dash-select' id='ss-status' aria-label='Which trades'><option value='Open'>Held now</option><option value='Closed'>Finished</option><option value='all'>All trades</option></select>
+<select class='dash-select' id='ss-sort' aria-label='Sort trades'><option value='bought'>Newest first</option><option value='best'>Best return</option><option value='worst'>Worst return</option></select>
+</div></div>
 <div class='vt-scroll'><table data-source='sample_holdings' data-row-key='id'>
-<thead><tr><th data-field='ticker'>Stock</th><th class='vt-l' data-field='member'>Copied from</th><th data-field='bought'>Bought</th><th data-field='sell_by'>Sell on</th><th data-field='return'>Return</th><th data-field='weight'>Share of account</th></tr></thead>
+<thead><tr><th data-field='ticker'>Stock</th><th class='vt-l' data-field='member'>Copied from</th><th data-field='bought'>Bought</th><th data-field='sold'>Sold</th><th data-field='return'>Return</th><th data-field='value'>Gain or loss</th></tr></thead>
 <tbody data-draw='ss_rows'></tbody>
 </table></div>
+<p class='vt-note' data-draw='ss_rows_note' data-source='sample_summary'></p>
 </div>
 <div id='forward'>
 <h2>Live test: new filings only</h2>
 <p class='vt-note'>Since <span data-draw='fw_start' data-source='forward' data-field='start' data-row='0'>—</span> the same rule runs on new filings as they appear. A job checks the House and Senate sites twice a day and buys at the first market open at least an hour after it sees a filing. Each signal is also compared with 20 randomly picked stocks bought the same day. Figures as of <span data-draw='fw_asof' data-source='forward' data-field='as_of' data-row='0'>—</span>.</p>
-<div class='vt-cards'>
+<div class='vt-status' data-draw='fw_status' data-source='forward recent_trades'></div>
+<div class='vt-cards' id='fw-cards'>
 <div class='vt-card' id='fw-card-s08'><span class='vt-label'>Live test, value of $10,000</span><span class='vt-big dash-skeleton' data-draw='fw_s08' data-source='forward' data-field='s08_value' data-row='0'>—</span><span class='vt-note'><span data-draw='fw_n' data-source='forward' data-field='signals' data-row='0'>—</span> signals logged, <span data-draw='fw_f' data-source='forward' data-field='filled' data-row='0'>—</span> bought</span></div>
 <div class='vt-card' id='fw-card-spy'><span class='vt-label'>SPY, value of $10,000</span><span class='vt-big dash-skeleton' data-draw='fw_spy' data-source='forward' data-field='spy_value' data-row='0'>—</span><span class='vt-note'>Bought on the first day</span></div>
 <div class='vt-card' id='fw-card-rnd'><span class='vt-label'>Random stocks, same days</span><span class='vt-big dash-skeleton' data-draw='fw_rnd' data-source='forward' data-field='random_mean_value' data-row='0'>—</span><span class='vt-note'>Average of 20 runs; live test beats <span data-draw='fw_beat' data-source='forward' data-field='share_of_random_beaten' data-row='0'>—</span></span></div>
@@ -766,21 +776,61 @@ dash.draw('ss_curve', (el) => {
     })
     .on('pointerleave', () => { tip.hidden = true; rule.attr('opacity', 0); });
 });
+VT.ss = { status: 'Open', sort: 'bought' };
 dash.draw('ss_rows', (tb) => {
   tb.replaceChildren();
   const d = dash.data('sample_holdings');
-  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'Could not load the holdings.'; } return; }
-  d.data.forEach((r) => {
+  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'Could not load the trades.'; } return; }
+  let rows = d.data.filter((r) => VT.ss.status === 'all' || (r.status || 'Open') === VT.ss.status);
+  const by = { bought: (a, b) => (a.bought < b.bought ? 1 : -1), best: (a, b) => b.return - a.return, worst: (a, b) => a.return - b.return }[VT.ss.sort];
+  rows = rows.slice().sort(by);
+  rows.forEach((r) => {
     const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.id);
     const s = tr.insertCell(); s.append(VT.el('b', '', r.ticker), VT.el('span', 'vt-small', r.company));
     const mm = tr.insertCell(); mm.className = 'vt-l'; mm.textContent = r.member + (r.party ? ' (' + r.party + ')' : '');
     tr.insertCell().textContent = VT.dayShort(r.bought);
-    tr.insertCell().textContent = VT.dayShort(r.sell_by);
+    const sd = tr.insertCell();
+    if ((r.status || 'Open') === 'Closed') sd.textContent = VT.dayShort(r.sold);
+    else sd.append(VT.el('span', 'vt-small', r.sold ? 'held, sells ' + VT.dayShort(r.sold) : 'held'));
     const rt = tr.insertCell(); rt.textContent = VT.spct(r.return); rt.className = r.return >= 0 ? 'vt-good' : 'vt-bad';
-    tr.insertCell().textContent = VT.pct(r.weight);
+    const g = r.value - (r.cost ?? r.value / (1 + r.return));
+    const gl = tr.insertCell(); gl.textContent = (g >= 0 ? '+' : '−') + VT.money(Math.abs(g)); gl.className = g >= 0 ? 'vt-good' : 'vt-bad';
   });
-  if (!d.data.length) { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'Nothing held.'; }
+  if (!rows.length) { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'No trades in this view.'; }
 });
+dash.draw('ss_closed', (el) => VT.one(el, 'sample_summary', 'closed', VT.int));
+dash.draw('ss_closed_note', (el) => {
+  const d = dash.data('sample_summary'); const r = d.status === 'ok' ? d.data[0] : null;
+  if (!r || r.closed == null) { el.textContent = '—'; return; }
+  el.textContent = r.closed_wins + ' made money; average ' + VT.spct(r.closed_avg_return ?? 0) + ', ' + (r.realized_pnl >= 0 ? '+' : '−') + VT.money(Math.abs(r.realized_pnl)) + ' in all';
+});
+dash.draw('ss_rows_note', (el) => {
+  const d = dash.data('sample_summary'); const r = d.status === 'ok' ? d.data[0] : null;
+  el.textContent = r && r.best ? 'Best trade ' + r.best + ' ' + VT.spct(r.best_return) + ', worst ' + r.worst + ' ' + VT.spct(r.worst_return) + '. ' + (r.small_leftovers ? r.small_leftovers + ' tiny buys under $100, made with the last cash, are left out.' : '') : '';
+});
+document.querySelectorAll('#ss-status').forEach((s) => s.addEventListener('change', () => { VT.ss.status = s.value; dash.draw('ss_rows'); }));
+document.querySelectorAll('#ss-sort').forEach((s) => s.addEventListener('change', () => { VT.ss.sort = s.value; dash.draw('ss_rows'); }));
+dash.draw('fw_status', (el) => {
+  const f = dash.data('forward'); const t = dash.data('recent_trades');
+  if (f.status !== 'ok') { el.textContent = f.status === 'error' ? 'Could not load the live test.' : ''; return; }
+  const r = f.data[0] || {};
+  const cards = document.getElementById('fw-cards'); const started = (r.filled || 0) > 0;
+  if (cards) cards.hidden = !started;
+  const when = r.last_checked ? d3.utcFormat('%b %-d, %H:%M UTC')(new Date(r.last_checked)) : 'not yet';
+  let wk = '';
+  if (t.status === 'ok') {
+    const last = d3.max(t.data, (x) => x.disclosed);
+    const from = d3.utcFormat('%Y-%m-%d')(new Date(Date.parse(last + 'T00:00:00Z') - 13 * 864e5));
+    const n = t.data.filter((x) => x.s08_signal && x.disclosed >= from).length;
+    wk = ' For scale: in the two weeks to ' + VT.dayShort(last) + ', ' + n + ' key-committee purchases were disclosed, so signals should come within days once filings resume after the holidays.';
+  }
+  el.replaceChildren();
+  el.append(VT.el('b', '', started ? (r.filled + ' of ' + r.signals + ' signals bought so far.') : (r.signals ? r.signals + ' signals logged, none bought yet.' : 'Waiting for the first signal.')));
+  const p = document.createElement('p');
+  p.textContent = 'Last check of the House and Senate sites: ' + when + (r.runs ? ' (' + r.runs + (r.runs === 1 ? ' run' : ' runs') + ' so far)' : '') + '. Only purchases disclosed after the start count.' + (started ? '' : wk);
+  el.append(p);
+});
+
 </script>
 <script>
 {
