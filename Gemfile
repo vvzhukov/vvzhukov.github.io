@@ -14,5 +14,9 @@ gem "wdm", "~> 0.1", :platforms => [:mingw, :x64_mingw, :mswin]
   
 gemspec
 
-# Workaround for Ruby 2.6 (jekyll/builder:3.8) - avoid ffi 1.17+ which requires Ruby >= 3.0
-gem "ffi", "~> 1.15", "< 1.16"
+gem "jekyll", "~> 4.4"
+# Default gems that newer Rubies no longer bundle
+gem "csv"
+gem "base64"
+gem "bigdecimal"
+gem "logger"

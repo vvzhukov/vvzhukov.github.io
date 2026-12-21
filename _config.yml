@@ -20,13 +20,12 @@ author: Vitalii Zhukov
 ###############################################
 
 navbar-links:
-   Contacts: "contacts"
-   Links: "links"
-   Teaching: "teaching"
-#   Portfolio: "iportfolio"
-#   About: "aboutme"
-   Blog: "https://vvzhukov.github.io"
-   
+  About: "aboutme"
+  Projects: "projects"
+  Blog: "blog"
+  Teaching: "teaching"
+  Contact: "contacts"
+
   #Resources:
   #  - Beautiful Jekyll: "https://beautifuljekyll.com"
   #  - Learn markdown: "https://www.markdowntutorial.com/"
@@ -141,16 +140,16 @@ keywords: "LLM, API, Python, Prompt Engineering, Blog"
 # Personalize the colours in your website. Colour values can be any valid CSS colour
 
 page-col: "#FFFFFF"
-text-col: "#404040"
-link-col: "#008AFF"
-hover-col: "#0085A1"
-navbar-col: "#EAEAEA"
-navbar-text-col: "#404040"
-navbar-border-col: "#DDDDDD"
-footer-col: "#EAEAEA"
-footer-text-col: "#777777"
-footer-link-col: "#404040"
-footer-hover-col: "#0085A1"
+text-col: "#1A1A19"
+link-col: "#1A1A19"
+hover-col: "#000000"
+navbar-col: "#FFFFFF"
+navbar-text-col: "#1A1A19"
+navbar-border-col: "#E4E4E0"
+footer-col: "#F4F4F2"
+footer-text-col: "#5E5E5A"
+footer-link-col: "#1A1A19"
+footer-hover-col: "#000000"
 
 # Alternatively, the navbar, footer, and page background can be set to an image
 # instead of colour
@@ -163,7 +162,9 @@ footer-hover-col: "#0085A1"
 #mobile-theme-col: "#0085A1"
 
 # For any extra visual customization, you can include additional CSS files in every page on your site. List any custom CSS files here
-#site-css:
+site-css:
+  - "/assets/css/custom.css"
+#site-css-example:
 #  - "/assets/css/custom-styles.css"
 
 # If you have common JavaScript files that should be included in every page, list them here
@@ -254,7 +255,7 @@ gtm: "GTM-K5WCJ9X6"
 ################
 
 # Ruby Date Format to show dates of posts
-date_format: "%Y"
+date_format: "%B %-d, %Y"
 # date_format: "%B %-d, %Y"
 
 # Facebook App ID
@@ -269,7 +270,8 @@ timezone: "America/Chicago"
 markdown: kramdown
 highlighter: rouge
 permalink: /:year-:month-:day-:title/
-paginate: 5
+paginate: 10
+paginate_path: "/blog/page:num/"
 
 kramdown:
   input: GFM
@@ -299,6 +301,8 @@ exclude:
   - LICENSE
   - README.md
   - screenshot.png
+  - beautiful-jekyll-theme.gemspec
+  - vendor
   # - docs/
 
 plugins:

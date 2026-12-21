@@ -1,7 +1,7 @@
 ---
 layout: page
-title: Contacts
-subtitle: env | grep PATH
+title: Contact
+subtitle: The best ways to reach me
 ---
 - <zhuko.v.italy@gmail.com>
 - [Computational Physiology Laboratory](https://cpl.uh.edu)

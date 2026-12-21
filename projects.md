@@ -1,11 +1,17 @@
 ---
 layout: page
-title: Portfolio
-subtitle: curl -sL vvzhukov.github.io/proj2 | tar xz; cat ~/.skills
+title: Projects
+subtitle: Research, data science, AI tools and iOS apps
+permalink: /projects/
 ---
 
-**Hello and thank you for checking out my portfolio page!**
-Here you may find different samples of my work.
+
+Samples of my work in research, data science, AI tools and iOS development.
+
+# Research #
+
+- [VITRADER: copying Congress members' stock trades](/vitrader/)  
+  Personal research project (2026). Collects the stock trades members of Congress must disclose, tests whether copying them beats the market against random-stock controls, and paper-trades the one promising rule on new filings. Python (pandas, numpy, yfinance, statsmodels).
 
 # Data Science #  
 Data manipulation: pandas, numpy, tidyverse, json, csv, xml   
@@ -21,7 +27,7 @@ APIs & Cloud solutions: GoogleCloud, VertexAI, OpenAI, BigQuery
   R (dplyr, ggplot2, GGally, tidyverse, caret, MASS, ggpubr, forecast, tseries, xlsx, XML, car, wordcloud, RColorBrewer, lmtest, plm, lme4, olsrr)   
 - [Automatic real-estate email parsing and responding](https://github.com/vvzhukov/RESponder)  
   Python (json, csv, logging, redminelib, openai)  
-- [Cybersecurity QA system (MITTR ATTCK QA)](https://github.com/vvzhukov/QAsystem_MITTR_AttCK)  
+- [Cybersecurity QA system (MITRE ATT&CK QA)](https://github.com/vvzhukov/QAsystem_MITTR_AttCK)  
   Python (deeplake, vertexai, pandas, sklearn)
 - [TensorFlow / Keras main functionality guide & samples](https://github.com/vvzhukov/TensorFlow_guide)  
   Python (tensorflow, numpy, matplotlib, pandas)  
@@ -80,7 +86,7 @@ Art: [Dr. Ergun Akleman](https://scholar.google.com/citations?user=T5-M6YMAAAAJ&
   
 ## 2022, iOrator ![image tooltip here](/assets/img/port0_1_icon.png){: width="50" }
 Your ultimate speech companion with real-time speech detection, volume and pace checks, word and filler word counters, and seamless recording control.  
-(UIKit, Speech, Foundation, AVFoundation, NaturealLanguage)  
+(UIKit, Speech, Foundation, AVFoundation, NaturalLanguage)  
 
 ![image tooltip here](/assets/img/port0_2_splash.png){: width="170" }
 ![image tooltip here](/assets/img/port0_3_main.png){: width="170" }
@@ -89,7 +95,7 @@ Your ultimate speech companion with real-time speech detection, volume and pace 
 
 **Features**
 - Realtime speech recognition
-- 'Filler' words detecition
+- 'Filler' words detection
 - Word counter / Filler word counter / Pace control
 - On-device and remote (Apple servers) speech recognition
   
@@ -105,7 +111,7 @@ Mini game, dice game variation in GameofThrones universe. Designed as a class ex
 
 **Features**
 - 2 players dice game
-- Dragon knowledgebnase
+- Dragon knowledge base
 - Score tracking
   
   
