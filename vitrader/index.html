@@ -23,9 +23,10 @@ body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.5 var
 #dash-root{max-width:1140px;margin:0 auto;padding:24px 16px 48px}
 .dash-select{font:inherit;font-size:16px;min-height:36px;padding:6px 30px 6px 10px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);color:var(--color-fg);background-color:var(--color-bg);appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%;background-size:5px 5px;background-repeat:no-repeat}
 .dash-skeleton{color:transparent!important;background:var(--color-border-line);border-radius:4px;min-width:3ch;display:inline-block}
+[hidden]{display:none!important}
 .vt-foot{margin-top:40px;padding-top:12px;border-top:1px solid var(--color-border-line);font-size:13px;color:var(--color-fg-muted)}
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="d3.v7.9.0.min.js"></script>
 <script>
 // Minimal stand-in for the dashboard runtime: loads data/<id>.json, runs drawings and calcs.
 window.dash = (() => {
@@ -74,7 +75,7 @@ window.dash = (() => {
 .vt { display:flex; flex-direction:column; gap: var(--cds-gap-lg); max-width: 1100px; }
 .vt h1 { font-family: var(--font-anthropic-serif); font-weight:400; font-size: var(--cds-font-size-title); margin:0; }
 .vt h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin:0; }
-.vt h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin:0; }
+.vt h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: var(--cds-gap-md) 0 0; }
 .vt-sub { color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; }
 .vt-lead { font-size: var(--cds-font-size-heading); line-height:1.45; margin: var(--cds-gap-md) 0 0; }
 .vt-sec { display:flex; flex-direction:column; gap: var(--cds-gap-lg); }
@@ -585,7 +586,7 @@ document.querySelectorAll('#ar-side').forEach((s) => s.addEventListener('change'
 {
   const parse = d3.utcParse('%Y-%m-%d');
   VT.day = (s) => { const t = s ? parse(String(s).slice(0, 10)) : null; return t ? d3.utcFormat('%b %-d, %Y')(t) : '—'; };
-  VT.dayShort = (s) => { const t = s ? parse(String(s).slice(0, 10)) : null; return t ? d3.utcFormat('%b %-d')(t) : '—'; };
+  VT.dayShort = (s) => { const t = s ? parse(String(s).slice(0, 10)) : null; return t ? d3.utcFormat(t.getUTCFullYear() === new Date().getFullYear() ? '%b %-d' : '%b %-d, %Y')(t) : '—'; };
   VT.short = (v) => (v == null ? '—' : '$' + d3.format('.3~s')(v).replace('G', 'B'));
   VT.f = { q: '', side: '', min: 0, party: '', ch: '', key: false, n: 50 };
   VT.m = { q: '', sort: 'trades', n: 50, pick: null };
