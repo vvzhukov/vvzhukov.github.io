@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Congress stock trades: does copying them pay?</title>
+<meta name="description" content="Personal research on the stock trades members of Congress disclose: latest trades, most traded stocks, members, a sample portfolio and backtests. Not investment advice.">
+<style>
+:root{color-scheme:light dark;
+--color-bg:light-dark(#ffffff,#16171a);--color-fg:light-dark(#1b1c1f,#ececec);--color-fg-muted:light-dark(#5f6368,#a3a6ab);
+--color-panel:light-dark(#f6f6f4,#1f2024);--color-border-line:light-dark(#e2e2de,#33353a);
+--color-ok:light-dark(#1d7a46,#5cc28a);--color-warn:light-dark(#a66300,#e0a243);--color-bad:light-dark(#b3261e,#ef7b73);
+--font-anthropic-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+--font-anthropic-serif:Georgia,"Times New Roman",serif;
+--cds-font-size-caption:13px;--cds-font-size-body:16px;--cds-font-size-heading:19px;--cds-font-size-title:34px;--cds-font-weight-medium:600;
+--cds-gap-xs:4px;--cds-gap-sm:8px;--cds-gap-md:12px;--cds-gap-lg:20px;--cds-gap-xl:32px;
+--cds-pad-sm:8px;--cds-pad-md:12px;--cds-pad-lg:16px;--cds-radius:8px;
+--cds-chart-grid:light-dark(#ececea,#2a2c30);--cds-chart-axis:light-dark(#c9c9c5,#45474c);--cds-chart-reference:light-dark(#9a9a96,#6b6e73);
+--cds-text-secondary:light-dark(#5f6368,#a3a6ab);--cds-surface-popover:light-dark(#ffffff,#26282c);--cds-border:light-dark(#e2e2de,#3a3c41);
+--cds-shadow-popover:0 4px 16px rgba(0,0,0,.12)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--color-bg);color:var(--color-fg);font:16px/1.5 var(--font-anthropic-sans);overflow-x:clip}
+#dash-root{max-width:1140px;margin:0 auto;padding:24px 16px 48px}
+.dash-select{font:inherit;font-size:16px;min-height:36px;padding:6px 30px 6px 10px;border:1px solid var(--color-border-line);border-radius:var(--cds-radius);color:var(--color-fg);background-color:var(--color-bg);appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 15px) 55%,calc(100% - 10px) 55%;background-size:5px 5px;background-repeat:no-repeat}
+.dash-skeleton{color:transparent!important;background:var(--color-border-line);border-radius:4px;min-width:3ch;display:inline-block}
+.vt-foot{margin-top:40px;padding-top:12px;border-top:1px solid var(--color-border-line);font-size:13px;color:var(--color-fg-muted)}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+// Minimal stand-in for the dashboard runtime: loads data/<id>.json, runs drawings and calcs.
+window.dash = (() => {
+  const raw = {}, err = {}, pending = {}, calcs = {}, draws = {}, listeners = [];
+  const colors = ['#2f6fd6', '#d9822b', '#7b61c9', '#2a9d8f', '#c94f7c', '#8a8f3a', '#5b8fd1', '#b0603a'];
+  let queued = false;
+  const runAll = () => { queued = false; listeners.forEach((f) => { try { f(); } catch (e) { console.error(e); } }); Object.keys(draws).forEach(run); };
+  const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(runAll); } };
+  const load = (id) => {
+    if (pending[id]) return; pending[id] = true;
+    fetch('data/' + id + '.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then((j) => { raw[id] = Array.isArray(j) ? j : j.rows; }).catch((e) => { err[id] = String(e); }).finally(schedule);
+  };
+  const data = (id) => {
+    if (calcs[id]) {
+      const ins = calcs[id].inputs.map(data);
+      if (ins.some((d) => d.status === 'error')) return { status: 'error', data: null };
+      if (ins.some((d) => d.status !== 'ok')) return { status: 'loading', data: null };
+      try { return { status: 'ok', data: calcs[id].fn(...ins.map((d) => d.data)) }; } catch (e) { console.error(e); return { status: 'error', data: null }; }
+    }
+    if (raw[id]) return { status: 'ok', data: raw[id] };
+    if (err[id]) return { status: 'error', data: [], message: err[id] };
+    load(id); return { status: 'loading', data: [] };
+  };
+  const run = (name) => {
+    const fn = draws[name]; if (!fn) return;
+    document.querySelectorAll('[data-draw="' + name + '"]').forEach((el) => { if (el.closest('[hidden]')) return; try { fn(el); } catch (e) { console.error(name, e); } });
+  };
+  const draw = (name, fn) => { if (fn) draws[name] = typeof fn === 'function' ? fn : fn.update || fn.mount; else run(name); };
+  addEventListener('DOMContentLoaded', () => {
+    schedule();
+    new MutationObserver(schedule).observe(document.getElementById('dash-root'), { attributes: true, attributeFilter: ['hidden'], subtree: true });
+    let w = innerWidth; addEventListener('resize', () => { if (innerWidth !== w) { w = innerWidth; schedule(); } });
+  });
+  return { data, calc: (id, o) => { calcs[id] = o; }, draw, onData: (f) => { listeners.push(f); }, colors,
+    refresh: () => {}, params: () => ({}), setParams: () => {}, resetParams: () => {},
+    setLink: (id) => { try { history.replaceState(null, '', '#' + id); } catch (e) {} } };
+})();
+</script>
+</head>
+<body>
+<div id="dash-root">
+<meta name='dash-one-writer'>
+<meta name='dash-form' content='dashboard'>
+<style>
+.vt { display:flex; flex-direction:column; gap: var(--cds-gap-lg); max-width: 1100px; }
+.vt h1 { font-family: var(--font-anthropic-serif); font-weight:400; font-size: var(--cds-font-size-title); margin:0; }
+.vt h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin:0; }
+.vt h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin:0; }
+.vt-sub { color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; }
+.vt-lead { font-size: var(--cds-font-size-heading); line-height:1.45; margin: var(--cds-gap-md) 0 0; }
+.vt-sec { display:flex; flex-direction:column; gap: var(--cds-gap-lg); }
+.vt-tabs { display:flex; flex-wrap:wrap; gap: 4px; border-bottom:1px solid var(--color-border-line); }
+.vt-tab { font: inherit; padding: 10px 14px; min-height:44px; border:0; border-bottom:2px solid transparent; background:transparent; color: var(--color-fg-muted); cursor:pointer; margin-bottom:-1px; }
+.vt-tab[aria-selected='true'] { color: var(--color-fg); border-bottom-color: var(--color-fg); font-weight: var(--cds-font-weight-medium); }
+.vt-tab:focus-visible, .vt-chip:focus-visible, .vt-link:focus-visible { outline:2px solid var(--color-fg); outline-offset:2px; }
+.vt-filters { display:flex; flex-wrap:wrap; gap: var(--cds-gap-sm); align-items:center; }
+.vt-filters input[type=search] { font: inherit; font-size:16px; padding: 6px 10px; min-height:36px; border:1px solid var(--color-border-line); border-radius: var(--cds-radius); background: var(--color-bg); color: var(--color-fg); width: 15em; max-width:100%; }
+.vt-check { display:inline-flex; align-items:center; gap:6px; font-size: var(--cds-font-size-caption); cursor:pointer; }
+.vt-cards { display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--cds-gap-md); }
+.vt-card { background: var(--color-panel); border:1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display:flex; flex-direction:column; gap: var(--cds-gap-xs); min-width:0; }
+.vt-label { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.vt-big { font-family: var(--font-anthropic-serif); font-weight:400; font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
+.vt-note { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin: var(--cds-gap-xs) 0 0; line-height:1.45; }
+.vt-chips { display:flex; flex-wrap:wrap; gap: var(--cds-gap-xs); margin: var(--cds-gap-sm) 0; }
+.vt-chip { display:inline-flex; align-items:center; gap:6px; font: inherit; font-size: var(--cds-font-size-caption); padding: 4px 10px; border-radius: 999px; border:1px solid var(--color-border-line); background: transparent; color: var(--color-fg-muted); cursor:pointer; }
+.vt-chip[aria-pressed='true'] { color: var(--color-fg); background: var(--color-panel); }
+.vt-sw { width:10px; height:10px; border-radius:50%; display:inline-block; flex:none; opacity:.3; }
+.vt-chip[aria-pressed='true'] .vt-sw, .vt-tip .vt-sw, .vt-legend .vt-sw { opacity:1; }
+.vt-legend { display:flex; gap: var(--cds-gap-md); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.vt-legend span { display:inline-flex; align-items:center; gap:6px; }
+.vt-chart { position:relative; min-height:300px; }
+.vt-chart.vt-short { min-height:240px; }
+.vt-chart svg { display:block; }
+.vt-chart svg text { fill: var(--cds-text-secondary); font-size: var(--cds-font-size-caption); }
+.vt-chart .domain, .vt-chart .tick line { stroke: var(--cds-chart-axis); }
+.vt-chart .vt-grid line { stroke: var(--cds-chart-grid); }
+.vt-tip { position:absolute; pointer-events:none; background: var(--cds-surface-popover); border:1px solid var(--cds-border); box-shadow: var(--cds-shadow-popover); border-radius: var(--cds-radius); padding: 6px 10px; font-size: var(--cds-font-size-caption); white-space:nowrap; z-index:2; font-variant-numeric: tabular-nums; }
+.vt-tip div { display:flex; align-items:center; gap:6px; }
+.vt-tip .vt-tip-h { color: var(--cds-text-secondary); margin-bottom:2px; }
+.vt-head { display:flex; align-items:center; justify-content:space-between; gap: var(--cds-gap-sm); flex-wrap:wrap; }
+.vt-scroll { overflow-x:auto; }
+.vt table { border-collapse: collapse; width:100%; font-variant-numeric: tabular-nums; }
+.vt th { text-align:right; font-weight: var(--cds-font-weight-medium); color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); padding: 6px 8px; border-bottom:1px solid var(--color-border-line); white-space:nowrap; }
+.vt td { text-align:right; padding: 6px 8px; border-bottom:1px solid var(--color-border-line); white-space:nowrap; }
+.vt th:first-child, .vt td:first-child { text-align:left; white-space:normal; }
+.vt th.vt-l, .vt td.vt-l { text-align:left; white-space:normal; }
+.vt-small { display:block; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.vt-badge { display:inline-block; font-size: var(--cds-font-size-caption); padding: 0 6px; margin-left:6px; border:1px solid var(--color-border-line); border-radius:999px; color: var(--color-fg-muted); white-space:nowrap; }
+.vt-buy { color: var(--color-ok); font-weight: var(--cds-font-weight-medium); }
+.vt-sell { color: var(--color-bad); font-weight: var(--cds-font-weight-medium); }
+.vt-good { color: var(--color-ok); }
+.vt-bad { color: var(--color-bad); }
+.vt-link { font: inherit; color: inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer; text-decoration: underline; text-decoration-color: var(--color-border-line); text-underline-offset:3px; }
+.vt a { color: inherit; text-underline-offset:3px; }
+.vt-more { font: inherit; padding: 8px 14px; min-height:40px; border:1px solid var(--color-border-line); border-radius: var(--cds-radius); background: transparent; color: var(--color-fg); cursor:pointer; align-self:flex-start; }
+.vt-upd { list-style:none; padding:0; margin:0; display:flex; flex-direction:column; }
+.vt-upd li { display:grid; grid-template-columns: 6.5em 7.5em minmax(0,1fr); gap: var(--cds-gap-sm); padding: 8px 0; border-bottom:1px solid var(--color-border-line); margin:0; line-height:1.45; }
+.vt-upd .vt-d { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); padding-top:2px; font-variant-numeric: tabular-nums; }
+.vt-upd .vt-k { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); padding-top:2px; }
+.vt-rank { list-style:none; padding:0; margin:0; }
+.vt-rank li { display:grid; grid-template-columns: 2em minmax(0,13em) minmax(0,1fr) 5.5em; gap: var(--cds-gap-sm); align-items:center; padding: 8px 0; border-bottom:1px solid var(--color-border-line); margin:0; }
+.vt-rank .vt-n { color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.vt-rank .vt-bar { height:14px; border-radius: 0 4px 4px 0; min-width:2px; }
+.vt-rank .vt-v { text-align:right; font-variant-numeric: tabular-nums; }
+.vt-rank .vt-who { grid-column: 2 / -1; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.vt-detail { background: var(--color-panel); border:1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); display:flex; flex-direction:column; gap: var(--cds-gap-sm); }
+.vt details { border-top:1px solid var(--color-border-line); padding: var(--cds-pad-sm) 0; }
+.vt summary { cursor:pointer; font-weight: var(--cds-font-weight-medium); }
+.vt details > :not(summary) { margin-top: var(--cds-gap-sm); }
+.vt ul.vt-bul { padding-left: 1.2em; line-height:1.5; }
+.vt-about p, .vt-about li { max-width: 72ch; line-height:1.55; }
+.vt-about > div { display:flex; flex-direction:column; gap: var(--cds-gap-xs); }
+.vt ul.vt-bul li { margin-bottom: var(--cds-gap-xs); }
+@media (max-width: 600px) {
+  .vt-upd li { grid-template-columns: 5.5em minmax(0,1fr); }
+  .vt-upd .vt-k { display:none; }
+  .vt-rank li { grid-template-columns: 1.6em minmax(0,1fr) 5em; }
+  .vt-rank .vt-bar { grid-column: 2 / 3; grid-row: 2; }
+}
+@media print { .vt-tabs, .vt-filters, .vt-more { display:none; } .vt-sec { break-before: page; } }
+</style>
+<div class='vt'>
+<header id='top'>
+<h1>Congress stock trades</h1>
+<p class='vt-sub'>What members of Congress disclose, which stocks they trade most, and whether copying them pays. Built from House and Senate filings; prices from free sources. Personal research, not investment advice.</p>
+<p class='vt-lead' id='takeaway'>In the 7 days to <b data-draw='wk_end' data-source='week' data-field='end' data-row='0'>—</b>, members disclosed <b class='dash-skeleton' data-draw='wk_n' data-source='week' data-field='trades' data-row='0'>—</b> stock trades: <b data-draw='wk_b' data-source='week' data-field='buys' data-row='0'>—</b> buys and <b data-draw='wk_s' data-source='week' data-field='sells' data-row='0'>—</b> sells. Copying Congress has not reliably beaten the market; the one lead, purchases by key-committee members, is now being paper-traded.</p>
+</header>
+<nav class='vt-tabs' role='tablist' aria-label='Sections'>
+<button class='vt-tab' type='button' role='tab' id='tab-latest' data-tab='latest' aria-selected='true'>Latest</button>
+<button class='vt-tab' type='button' role='tab' id='tab-popular' data-tab='popular' aria-selected='false'>Most traded</button>
+<button class='vt-tab' type='button' role='tab' id='tab-members' data-tab='members' aria-selected='false'>Members</button>
+<button class='vt-tab' type='button' role='tab' id='tab-portfolio' data-tab='portfolio' aria-selected='false'>Portfolio</button>
+<button class='vt-tab' type='button' role='tab' id='tab-research' data-tab='research' aria-selected='false'>Does it work?</button>
+<button class='vt-tab' type='button' role='tab' id='tab-about' data-tab='about' aria-selected='false'>How it works</button>
+</nav>
+
+<section class='vt-sec' id='latest' role='tabpanel' aria-labelledby='tab-latest'>
+<div id='updates'>
+<h2>What's new</h2>
+<ul class='vt-upd' data-draw='upd' data-source='updates'></ul>
+</div>
+<div id='trades'>
+<div class='vt-head'><h2>Latest disclosed trades</h2><span class='vt-label' data-draw='tr_count'>—</span></div>
+<div class='vt-filters'>
+<input type='search' id='f-q' placeholder='Member or ticker' aria-label='Search member or ticker'>
+<select class='dash-select' id='f-side' aria-label='Trade type'><option value=''>Buys and sells</option><option value='Buy'>Buys</option><option value='Sell'>Sells</option></select>
+<select class='dash-select' id='f-min' aria-label='Minimum amount'><option value='0'>Any amount</option><option value='15000'>Over $15K</option><option value='50000'>Over $50K</option><option value='250000'>Over $250K</option><option value='1000000'>Over $1M</option></select>
+<select class='dash-select' id='f-party' aria-label='Party'><option value=''>All parties</option><option value='D'>Democrats</option><option value='R'>Republicans</option></select>
+<select class='dash-select' id='f-ch' aria-label='Chamber'><option value=''>House and Senate</option><option value='House'>House</option><option value='Senate'>Senate</option></select>
+<label class='vt-check'><input type='checkbox' id='f-key'> Key-committee members only</label>
+</div>
+<div class='vt-scroll'><table data-source='recent_trades' data-row-key='id'>
+<thead><tr><th data-field='member'>Member</th><th class='vt-l' data-field='action'>Trade</th><th class='vt-l' data-field='ticker'>Stock</th><th data-field='range'>Amount</th><th data-field='disclosed'>Disclosed</th><th data-field='days_to_file'>Reported after</th><th data-field='filing'>Filing</th></tr></thead>
+<tbody data-draw='tr_rows'></tbody>
+</table></div>
+<button class='vt-more' type='button' id='tr-more'>Show 50 more</button>
+<p class='vt-note'>Members report a dollar range, not an exact amount; filters use the middle of the range. "Late" means reported more than 45 days after the trade, the STOCK Act limit (an approximation: the limit runs from when the member learned of the trade). "Key committee" marks members on finance, commerce, armed services, tax or appropriations committees; their purchases are the S08 signals. Last 92 days, stocks and funds only.</p>
+</div>
+</section>
+
+<section class='vt-sec' id='popular' role='tabpanel' aria-labelledby='tab-popular' hidden>
+<div class='vt-head'><h2>Most traded stocks</h2>
+<div class='vt-filters'>
+<select class='dash-select' id='p-side' aria-label='Bought or sold'><option value='Buy'>Most bought</option><option value='Sell'>Most sold</option></select>
+<select class='dash-select' id='p-per' aria-label='Period'><option value='1 month'>Last month</option><option value='3 months'>Last 3 months</option></select>
+</div></div>
+<ol class='vt-rank' data-draw='pop' data-source='top_stocks'></ol>
+<p class='vt-note'>Ranked by estimated dollar value, the sum of the middles of the reported ranges. One active member can top the list alone, so check how many members traded it. News links open Yahoo Finance.</p>
+</section>
+
+<section class='vt-sec' id='members' role='tabpanel' aria-labelledby='tab-members' hidden>
+<div class='vt-head'><h2>Members</h2>
+<div class='vt-filters'>
+<input type='search' id='m-q' placeholder='Name or state' aria-label='Search members'>
+<select class='dash-select' id='m-sort' aria-label='Sort members'><option value='trades'>Most trades</option><option value='late'>Most late reports</option><option value='best'>Best copy result</option><option value='worst'>Worst copy result</option></select>
+</div></div>
+<div class='vt-detail' id='member-detail' data-draw='m_detail' data-source='members recent_trades' hidden></div>
+<div class='vt-scroll'><table data-source='members' data-row-key='person_id'>
+<thead><tr><th data-field='member'>Member</th><th class='vt-l' data-field='party'>Party</th><th data-field='trades_12m'>Trades, 12 months</th><th data-field='value_12m'>Est. value, 12 months</th><th data-field='late_share'>Reported late</th><th data-field='copy_ar63'>Copy result</th><th data-field='last_disclosed'>Last report</th></tr></thead>
+<tbody data-draw='m_rows'></tbody>
+</table></div>
+<button class='vt-more' type='button' id='m-more'>Show 50 more</button>
+<p class='vt-note'>Pick a name to see the member's recent trades. Copy result: the average return beyond SPY over the 63 trading days (about three months) after each of the member's purchases became public, over the last three years; shown only with at least 10 purchases. A good past result is no promise: in our tests, copying last year's best members did worse than the market. Reported late covers the last two years.</p>
+</section>
+
+<section class='vt-sec' id='portfolio' role='tabpanel' aria-labelledby='tab-portfolio' hidden>
+<div id='sample'>
+<h2>Sample portfolio: following key-committee buys</h2>
+<p class='vt-note'>A simulation, not real trades. $10,000 starting <span data-draw='ss_start' data-source='sample_summary' data-field='start' data-row='0'>—</span>: each purchase disclosed by a key-committee member is bought with 3% of the account at the next market open and sold about three months later. Prices to <span data-draw='ss_asof' data-source='sample_summary' data-field='as_of' data-row='0'>—</span>.</p>
+<div class='vt-cards'>
+<div class='vt-card' id='ss-card-value'><span class='vt-label'>Sample portfolio today</span><span class='vt-big dash-skeleton' data-draw='ss_val' data-source='sample_summary' data-field='value' data-row='0'>—</span><span class='vt-note'><span data-draw='ss_ret' data-source='sample_view' data-field='s08_return' data-row='0'>—</span> since the start</span></div>
+<div class='vt-card' id='ss-card-spy'><span class='vt-label'>Same $10,000 in SPY</span><span class='vt-big dash-skeleton' data-draw='ss_spy' data-source='sample_summary' data-field='spy_value' data-row='0'>—</span><span class='vt-note'><span data-draw='ss_spyret' data-source='sample_view' data-field='spy_return' data-row='0'>—</span> since the start</span></div>
+<div class='vt-card' id='ss-card-pos'><span class='vt-label'>Stocks held now</span><span class='vt-big dash-skeleton' data-draw='ss_open' data-source='sample_summary' data-field='open_positions' data-row='0'>—</span><span class='vt-note'><span data-draw='ss_bought' data-source='sample_summary' data-field='bought' data-row='0'>—</span> bought of <span data-draw='ss_sig' data-source='sample_summary' data-field='signals' data-row='0'>—</span> signals</span></div>
+</div>
+<div id='sample-chart-card'>
+<div class='vt-legend'><span><i class='vt-sw' data-draw='sw0'></i>Sample portfolio</span><span><i class='vt-sw' style='background: var(--color-fg-muted)'></i>SPY</span></div>
+<div class='vt-chart vt-short' data-draw='ss_curve' data-source='sample_curve'></div>
+</div>
+<p class='vt-note'>At 3% a position the account is fully invested after about 33 buys, so <span data-draw='ss_skip' data-source='sample_summary' data-field='skipped_no_cash' data-row='0'>—</span> later signals were skipped for lack of cash. Six months is far too short to judge a strategy.</p>
+<h3>Holdings</h3>
+<div class='vt-scroll'><table data-source='sample_holdings' data-row-key='id'>
+<thead><tr><th data-field='ticker'>Stock</th><th class='vt-l' data-field='member'>Copied from</th><th data-field='bought'>Bought</th><th data-field='sell_by'>Sell on</th><th data-field='return'>Return</th><th data-field='weight'>Share of account</th></tr></thead>
+<tbody data-draw='ss_rows'></tbody>
+</table></div>
+</div>
+<div id='forward'>
+<h2>Live test: new filings only</h2>
+<p class='vt-note'>Since <span data-draw='fw_start' data-source='forward' data-field='start' data-row='0'>—</span> the same rule runs on new filings as they appear. A job checks the House and Senate sites twice a day and buys at the first market open at least an hour after it sees a filing. Each signal is also compared with 20 randomly picked stocks bought the same day. Figures as of <span data-draw='fw_asof' data-source='forward' data-field='as_of' data-row='0'>—</span>.</p>
+<div class='vt-cards'>
+<div class='vt-card' id='fw-card-s08'><span class='vt-label'>Live test, value of $10,000</span><span class='vt-big dash-skeleton' data-draw='fw_s08' data-source='forward' data-field='s08_value' data-row='0'>—</span><span class='vt-note'><span data-draw='fw_n' data-source='forward' data-field='signals' data-row='0'>—</span> signals logged, <span data-draw='fw_f' data-source='forward' data-field='filled' data-row='0'>—</span> bought</span></div>
+<div class='vt-card' id='fw-card-spy'><span class='vt-label'>SPY, value of $10,000</span><span class='vt-big dash-skeleton' data-draw='fw_spy' data-source='forward' data-field='spy_value' data-row='0'>—</span><span class='vt-note'>Bought on the first day</span></div>
+<div class='vt-card' id='fw-card-rnd'><span class='vt-label'>Random stocks, same days</span><span class='vt-big dash-skeleton' data-draw='fw_rnd' data-source='forward' data-field='random_mean_value' data-row='0'>—</span><span class='vt-note'>Average of 20 runs; live test beats <span data-draw='fw_beat' data-source='forward' data-field='share_of_random_beaten' data-row='0'>—</span></span></div>
+</div>
+<div class='vt-scroll'><table data-source='forward_signals' data-row-key='transaction_id'>
+<thead><tr><th data-field='detected'>Found</th><th data-field='ticker'>Stock</th><th data-field='filer'>Member</th><th data-field='traded'>Traded</th><th data-field='amount'>Amount</th><th data-field='fill_day'>Bought</th></tr></thead>
+<tbody data-draw='fw_rows'></tbody>
+</table></div>
+<p class='vt-note'>Members report up to 45 days late, so signals arrive slowly. A dash means nothing has been bought yet.</p>
+</div>
+</section>
+
+<section class='vt-sec' id='research' role='tabpanel' aria-labelledby='tab-research' hidden>
+<p class='vt-lead' id='research-takeaway'>Over December 2021 to December 2026, after tax, <b class='dash-skeleton' data-draw='beat_spy' data-source='headline' data-field='beat_spy' data-row='0'>—</b> of <b class='dash-skeleton' data-draw='n_strat' data-source='headline' data-field='n_strategies' data-row='0'>—</b> copy strategies beat SPY and <b class='dash-skeleton' data-draw='beat_rnd' data-source='headline' data-field='beat_random' data-row='0'>—</b> beat randomly picked stocks bought on the same days. <b class='dash-skeleton' data-draw='mt_pass' data-source='mt_summary' data-field='passing_t3' data-row='0'>—</b> of <b class='dash-skeleton' data-draw='mt_n' data-source='mt_summary' data-field='tests' data-row='0'>—</b> statistical tests clear the t&nbsp;&gt;&nbsp;3 bar for a real effect.</p>
+<section id='headline'>
+<div class='vt-cards'>
+<div class='vt-card' id='card-best'><span class='vt-label'>Best disclosure strategy, after-tax yearly growth</span><span class='vt-big dash-skeleton' data-draw='best_at' data-source='headline' data-field='best_after_tax' data-row='0'>—</span><span class='vt-note' data-draw='best_name' data-source='headline' data-field='best_name' data-row='0'>—</span></div>
+<div class='vt-card' id='card-spy'><span class='vt-label'>SPY buy and hold, after-tax yearly growth</span><span class='vt-big dash-skeleton' data-draw='spy_at' data-source='headline' data-field='spy_after_tax' data-row='0'>—</span><span class='vt-note'>The benchmark to beat</span></div>
+<div class='vt-card' id='card-random'><span class='vt-label'>Random stocks, same days, after-tax yearly growth</span><span class='vt-big dash-skeleton' data-draw='rnd_at' data-source='headline' data-field='random_after_tax' data-row='0'>—</span><span class='vt-note'>Average of 20 random runs, a control for luck and data bias</span></div>
+<div class='vt-card' id='card-vaughan'><span class='vt-label'>Replication of Vaughan (2026): yearly alpha</span><span class='vt-big dash-skeleton' data-draw='v_alpha' data-source='alpha' data-field='alpha_annual' data-row='0'>—</span><span class='vt-note'>t = <span data-draw='v_t' data-source='alpha' data-field='t' data-row='0'>—</span>; the paper found <span data-draw='v_pub' data-source='alpha' data-field='published_alpha' data-row='0'>—</span>, also not significant</span></div>
+</div>
+<p class='vt-note'>Yearly growth is compound annual growth with every position sold at the end. Prices include delisted stocks from Tiingo, and 16 renamed tickers (such as SQ, now XYZ) are priced under their new symbols; 25 copied purchases in this window still have no price. The random control, the average of 20 runs, is the fairer yardstick.</p>
+<p class='vt-note'><b>S08 caution:</b> the key-committee strategy was added after a committee test on this same 2021–2026 data looked promising. On earlier years the evidence is mixed: in 2015–2019 it grew <span data-draw='c15' data-source='copy_rules' data-field='cagr' data-where='period=2015-19&amp;id=S08'>—</span> a year against SPY's <span data-draw='c15s' data-source='copy_rules' data-field='spy_cagr' data-where='period=2015-19&amp;id=S08'>—</span> and beat <span data-draw='c15r' data-source='copy_rules' data-field='share_of_random_beaten' data-where='period=2015-19&amp;id=S08'>—</span> of 20 random runs, but in 2017–2021 it grew <span data-draw='c17' data-source='copy_rules' data-field='cagr' data-where='period=2017-21&amp;id=S08'>—</span> against <span data-draw='c17s' data-source='copy_rules' data-field='spy_cagr' data-where='period=2017-21&amp;id=S08'>—</span> and beat <span data-draw='c17r' data-source='copy_rules' data-field='share_of_random_beaten' data-where='period=2017-21&amp;id=S08'>—</span> of them. Before tax. Its gains also lean on a few stocks, so treat its lead as unconfirmed.</p>
+</section>
+<section id='growth'>
+<h2>Growth of $10,000</h2>
+<p class='vt-note'>Weekly account value before tax. Choose the strategies to compare.</p>
+<div class='vt-chips' data-draw='chips' data-source='strategies'></div>
+<div class='vt-chart' data-draw='equity' data-source='equity_weekly strategies'></div>
+</section>
+<section id='results'>
+<h2>Strategy results</h2>
+<div class='vt-scroll'><table data-source='strategies' data-row-key='strategy'>
+<thead><tr><th data-field='strategy'>Strategy</th><th data-field='cagr'>Yearly growth</th><th data-field='after_tax_cagr'>After tax</th><th data-field='excess_cagr'>vs SPY</th><th data-source='strat_view' data-field='ci'>95% range vs SPY</th><th data-field='max_drawdown'>Worst drop</th><th data-field='sharpe'>Sharpe</th></tr></thead>
+<tbody data-draw='strat_rows'></tbody>
+</table></div>
+<p class='vt-note'>After tax is green when it beats SPY after tax. The 95% range is a bootstrap of the yearly return above SPY; a range that spans zero means the gap could be luck.</p>
+</section>
+<section id='copy-rules'>
+<div class='vt-head'><h2>Testing a Reddit copy-trading guide</h2><select class='dash-select' id='cr-period' aria-label='Period'><option value='2021-26'>Dec 2021 – Dec 2026</option><option value='2015-19'>2015–2019</option><option value='2017-21'>2017–2021</option></select></div>
+<p class='vt-note'>A popular r/TrumpsTrades guide suggests copying only members whose past trades beat the S&amp;P 500, with portfolios over $1M and little return lost to the filing delay, and skipping members who report a buy and its sale together. S09 applies the first rule each January using only the prior year's results; the same-day filter drops any purchase whose sale was already public when the purchase was reported. In every period, following last year's winners did worse than SPY and than most random picks. The same-day filter usually lowered returns slightly.</p>
+<div class='vt-scroll'><table data-source='copy_rules' data-row-key='period,strategy'>
+<thead><tr><th data-field='strategy'>Strategy</th><th data-field='cagr'>Yearly growth</th><th data-field='after_tax_cagr'>After tax</th><th data-field='spy_cagr'>SPY</th><th data-field='random_mean'>Random, 20-run average</th><th data-field='share_of_random_beaten'>Beats random runs</th><th data-field='signals'>Purchases copied</th></tr></thead>
+<tbody data-draw='cr_rows'></tbody>
+</table></div>
+<p class='vt-note'>Yearly growth and SPY are before tax. "Portfolio over $1M" is approximated by at least $1M of disclosed purchases in the prior two years, since reports give ranges, not holdings. S09 follows only a handful of members each year.</p>
+</section>
+<section id='event-study'>
+<div class='vt-head'><h2>What happens after a disclosure</h2><select class='dash-select' id='ar-side' aria-label='Trade side'><option value='Purchases'>Purchases</option><option value='Sales'>Sales</option></select></div>
+<p class='vt-note'>Average return over SPY from the first moment a disclosed trade could be copied, by trading days held. Whiskers show the 95% range.</p>
+<div class='vt-chart vt-short' data-draw='ar' data-source='abnormal_returns'></div>
+</section>
+<section id='details'>
+<details id='alpha-details'><summary>Factor-adjusted alpha</summary>
+<div class='vt-scroll'><table data-source='alpha' data-row-key='test'>
+<thead><tr><th data-field='test'>Test</th><th data-field='alpha_annual'>Yearly alpha</th><th data-source='alpha_view' data-field='ci'>95% range</th><th data-field='t'>t</th><th data-field='published_alpha'>Published</th></tr></thead>
+<tbody data-draw='alpha_rows'></tbody>
+</table></div>
+<p class='vt-note'>Equal-weight portfolio of all open positions each day, against the Carhart four factors with Newey-West errors.</p>
+</details>
+<details id='tests-details'><summary>All statistical tests</summary>
+<div class='vt-scroll'><table data-source='multiple_testing' data-row-key='test'>
+<thead><tr><th data-field='test'>Test</th><th data-field='t'>t</th><th data-field='q_bh'>q-value</th><th data-field='passes_hlz_t3'>Clears t &gt; 3</th></tr></thead>
+<tbody data-draw='mt_rows'></tbody>
+</table></div>
+<p class='vt-note'>E2 is the return over SPY after N days (ar5 = 5 days), E3 the effect of waiting to copy, E5 factor alpha, E6 purchases by members of key committees. A q-value below 0.05 would survive testing this many ideas at once.</p>
+</details>
+<details id='decay-details'><summary>Does waiting to copy change the result?</summary>
+<div class='vt-scroll'><table data-source='decay' data-row-key='delay_sessions'>
+<thead><tr><th data-field='delay_sessions'>Extra trading days before buying</th><th data-field='mean_ar63'>63-day return over SPY</th><th data-field='t'>t</th><th data-field='n'>Trades</th></tr></thead>
+<tbody data-draw='decay_rows'></tbody>
+</table></div>
+</details>
+<details id='coverage-details'><summary>Data coverage</summary>
+<div class='vt-scroll'><table data-source='coverage' data-row-key='branch'>
+<thead><tr><th data-field='branch'>Branch</th><th data-field='transactions'>Transactions parsed</th></tr></thead>
+<tbody data-draw='cov_rows'></tbody>
+</table></div>
+</details>
+<details id='method'><summary>Method and caveats</summary>
+<ul class='vt-bul'>
+<li><b>Sources.</b> House Clerk e-filed reports since 2014, Senate eFD electronic reports and OGE 278-T e-filings for executive officials. Scanned paper filings, including all of President Trump's reports, are not parsed yet. House reports for 2012 and 2013 are not online.</li>
+<li><b>Timing.</b> A trade is copied at the first market open at least one hour after the report was posted. A posting with a date but no time counts as after the close. Slippage is 5 basis points; there are no fees.</li>
+<li><b>Rules.</b> Long only, cash only, at most 10% of the account in one stock. Copied purchases are held 63 trading days, about three months.</li>
+<li><b>Taxes.</b> Federal only, as Texas has no income tax: married filing jointly at the top rates, 3.8% net investment income tax, loss netting with the $3,000 limit and carryforward, basic wash-sale rule, and everything sold at the end.</li>
+<li><b>Prices.</b> Tiingo (includes delisted stocks) where fetched, otherwise Yahoo Finance; split-adjusted, with dividends paid as cash. Free-data errors are repaired: one-day spikes that reverse, Yahoo reverse splits that were never recorded (an unexplained jump of 3x or more that holds), and dividends larger than the share price. No stock is bought when it opens under $1.</li>
+<li><b>Committees.</b> Committee seats on the trade date come from the public history of the congress-legislators membership file. Key committees: financial services and banking, energy and commerce, armed services, tax, appropriations, Senate energy and health.</li>
+<li><b>Statistics.</b> Sharpe uses a zero risk-free rate. Factor data come from Ken French's library and currently end on September 30, 2026. q-values use Benjamini-Hochberg across all tests; the t &gt; 3 bar follows Harvey, Liu and Zhu. The replication counts every member-stock-day purchase, so it has more events than the paper.</li>
+</ul>
+</details>
+</section>
+</section>
+<section class='vt-sec vt-about' id='about' role='tabpanel' aria-labelledby='tab-about' hidden>
+<div id='about-what'>
+<h2>What this is</h2>
+<p>A personal research project that asks one question: if you copied the stock trades members of Congress are required to disclose, would you beat the market? It is not investment advice, and nothing here is a recommendation to buy or sell anything. The numbers are refreshed by hand from time to time, not live.</p>
+</div>
+<div id='about-data'>
+<h2>Where the data comes from</h2>
+<ul class='vt-bul'>
+<li><b>Trades.</b> Periodic transaction reports filed electronically with the House Clerk (since 2014) and the Senate's eFD system, plus OGE 278-T reports from executive-branch officials for the research tab. Scanned paper filings, including President Trump's, are not read yet, so some trades are missing.</li>
+<li><b>Committee seats.</b> The public congress-legislators project on GitHub, using its history so that each trade is matched to the committees the member sat on that day.</li>
+<li><b>Prices.</b> Yahoo Finance and Tiingo free data, adjusted for splits, with dividends counted. Tiingo covers many delisted companies. Renamed tickers (for example SQ, now XYZ) are priced under their new symbol.</li>
+</ul>
+</div>
+<div id='about-timing'>
+<h2>How a disclosure works</h2>
+<p>A member who trades a stock has 30 days from learning of the trade, and no more than 45 days from the trade itself, to report it. The report gives a dollar range ($1K to $15K, $15K to $50K, and so on), not an exact amount or price. So by the time anyone can copy a trade it is usually weeks old. Every test here buys only at the first market open at least one hour after the report was posted, never on the trade date.</p>
+</div>
+<div id='about-tabs'>
+<h2>Reading each tab</h2>
+<ul class='vt-bul'>
+<li><b>Latest.</b> Every stock or fund trade disclosed in the last 92 days. "Amount" is the reported range; filters use its middle. "Reported after" counts days from the trade to the filing; over 45 is marked late. This is an approximation, since the legal clock can start later for trades a member did not know about (a spouse's or a managed account's). "Key committee" means the member sits on financial services or banking, energy and commerce, armed services, tax, appropriations, Senate energy or Senate health.</li>
+<li><b>Most traded.</b> Stocks ranked by the summed middles of their reported ranges. One busy member can top the list alone, so the member count matters.</li>
+<li><b>Members.</b> Activity over 12 months, late reports over two years, and a "copy result": the average return beyond SPY in the 63 trading days (about three months) after each purchase became public, over three years. Past results do not carry forward reliably.</li>
+<li><b>Portfolio.</b> A six-month simulation of the S08 rule below, and a live test that follows only filings published after the rule was fixed. Only the live test is free of hindsight.</li>
+<li><b>Does it work?</b> The full backtest, 2021 to 2026, with earlier periods as checks.</li>
+</ul>
+</div>
+<div id='about-strategies'>
+<h2>The strategies tested</h2>
+<p>Each starts with $10,000, buys a set share of the account per copied purchase, holds it 63 trading days, never borrows and never holds more than 10% in one stock.</p>
+<ul class='vt-bul'>
+<li><b>S00:</b> buy SPY, the S&amp;P 500 fund, and hold. The benchmark.</li>
+<li><b>S01:</b> copy every disclosed purchase, 2% each.</li>
+<li><b>S03:</b> each quarter, copy only the 10 members whose past purchases did best over the prior two years.</li>
+<li><b>S04:</b> copy only purchases of more than $50,000.</li>
+<li><b>S05:</b> copy purchases at least three times the member's usual size.</li>
+<li><b>S07:</b> copy only purchases reported within 14 days of the trade.</li>
+<li><b>S08:</b> copy purchases by key-committee members, 3% each. The one lead so far.</li>
+<li><b>S09:</b> the Reddit guide's rule: each January, follow only members who beat the market the year before, with at least $1M of purchases and little return lost to reporting delay.</li>
+<li><b>S18:</b> the random control: the same days, sizes and holding periods as a strategy, but with randomly picked stocks, averaged over 20 runs. A strategy that cannot beat its own random control has no real edge, even if it beats SPY.</li>
+<li><b>Same-day filter:</b> skip a purchase if its sale was already public when the purchase was reported.</li>
+</ul>
+</div>
+<div id='about-terms'>
+<h2>Terms</h2>
+<ul class='vt-bul'>
+<li><b>Yearly growth:</b> compound annual growth rate, with everything sold at the end.</li>
+<li><b>After tax:</b> federal tax for a high-income married couple filing jointly in Texas (no state income tax), including the 3.8% investment income tax and short-term rates on three-month holds.</li>
+<li><b>Worst drop:</b> the largest fall from a peak to a later low.</li>
+<li><b>Sharpe:</b> return divided by its volatility; higher is steadier.</li>
+<li><b>Alpha:</b> return left over after accounting for the market, company size, value and momentum (the Carhart four-factor model).</li>
+<li><b>t-statistic:</b> how many standard errors a result is from zero. With many ideas tested, a t above 3 is the bar used here for a real effect; nothing has cleared it.</li>
+<li><b>q-value:</b> the chance a result is a false discovery after accounting for every test run.</li>
+<li><b>Out of sample:</b> a test on data the rule was not designed on. S08 was suggested by 2021 to 2026 data, so only earlier years and the live test count as real checks.</li>
+</ul>
+</div>
+<div id='about-limits'>
+<h2>Limits</h2>
+<ul class='vt-bul'>
+<li>Paper filings are missing, and parsing electronic ones can make mistakes. Each row links to its source filing to check.</li>
+<li>Free price data has errors; obvious ones (one-day spikes, unrecorded reverse splits) are repaired, others may remain. A few hundred older trades still have no price.</li>
+<li>Amounts are ranges, so dollar figures are estimates.</li>
+<li>Simulations ignore taxes except where shown, and assume small trades that do not move prices.</li>
+</ul>
+</div>
+</section>
+</div>
+<script>
+window.VT = window.VT || {};
+VT.pct = d3.format('.1%');
+VT.spct = d3.format('+.1%');
+VT.spct2 = d3.format('+.2%');
+VT.num2 = d3.format('.2f');
+VT.pct0 = d3.format('.0%');
+VT.int = d3.format(',');
+VT.DEFAULT = ['S00_SPY', 'S01_all', 'S18_random_for_S01'];
+VT.color = (label, labels) => { if (String(label).startsWith('S00')) return 'var(--color-fg-muted)'; const rest = labels.filter((l) => !String(l).startsWith('S00')); const i = Math.max(0, rest.indexOf(label)); return dash.colors[i % dash.colors.length]; };
+VT.selected = (rows) => { if (!VT.sel) VT.sel = new Set(rows.filter((r) => VT.DEFAULT.includes(r.id)).map((r) => r.strategy)); return VT.sel; };
+VT.ready = (el, d, what) => { if (d.status === 'loading') { el.classList.add('dash-skeleton'); return false; } el.classList.remove('dash-skeleton'); if (d.status === 'ok') return true; if (d.status === 'error') { const p = document.createElement('p'); p.className = 'vt-note'; p.textContent = 'Could not load ' + what + '.'; el.append(p); } return false; };
+VT.one = (el, id, field, fmt) => { const d = dash.data(id); if (d.status === 'loading') { el.classList.add('dash-skeleton'); el.textContent = '—'; return; } el.classList.remove('dash-skeleton'); const r = d.status === 'ok' && Array.isArray(d.data) ? d.data[0] : null; const v = r ? r[field] : null; el.textContent = v == null ? '—' : (fmt ? fmt(v) : String(v)); };
+VT.rows = (tb, d, cols, rows) => { tb.replaceChildren(); if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = cols.length; c.textContent = 'Could not load this table.'; } return; } rows.forEach((r) => { const tr = tb.insertRow(); cols.forEach((c) => { const td = tr.insertCell(); const v = c.get ? c.get(r) : r[c.f]; td.textContent = v == null || v === '' ? '—' : (c.fmt ? c.fmt(v) : String(v)); const k = c.cls ? c.cls(r) : ''; if (k) td.className = k; }); }); };
+VT.tip = (tip, lines) => { tip.replaceChildren(...lines.map((l, i) => { const dv = document.createElement('div'); if (i === 0) dv.className = 'vt-tip-h'; if (Array.isArray(l)) dv.append(...l); else dv.textContent = l; return dv; })); tip.hidden = false; };
+VT.place = (tip, el, px, py) => { const w = tip.offsetWidth; let left = px + 12; if (left + w > el.clientWidth) left = px - w - 12; tip.style.left = Math.max(0, left) + 'px'; tip.style.top = py + 'px'; };
+dash.calc('headline', { title: 'Headline comparison', description: 'Best after-tax disclosure strategy, SPY and the random control, and how many disclosure strategies beat each after tax.', inputs: ['strategies'], fn: (strategies) => { const at = (id) => { const r = strategies.find((x) => x.id === id); return r ? r.after_tax_cagr : null; }; const spy = at('S00_SPY'); const rnd = at('S18_random_for_S01'); const disc = strategies.filter((r) => r.id !== 'S00_SPY' && !String(r.id).startsWith('S18') && r.after_tax_cagr != null); const best = disc.reduce((a, b) => (a == null || b.after_tax_cagr > a.after_tax_cagr ? b : a), null); return [{ best_name: best ? best.strategy : null, best_after_tax: best ? best.after_tax_cagr : null, spy_after_tax: spy, random_after_tax: rnd, n_strategies: disc.length, beat_spy: disc.filter((r) => r.after_tax_cagr > spy).length, beat_random: disc.filter((r) => r.after_tax_cagr > rnd).length }]; } });
+dash.calc('mt_summary', { title: 'Tests clearing t > 3', description: 'How many of the statistical tests clear the t > 3 bar, and the lowest q-value.', inputs: ['multiple_testing'], fn: (tests) => [{ tests: tests.length, passing_t3: tests.filter((r) => r.passes_hlz_t3 === true).length, lowest_q: tests.length ? Math.min(...tests.map((r) => r.q_bh)) : null }] });
+dash.calc('strat_view', { title: 'Strategy 95% ranges', description: 'The bootstrap 95% range of yearly return above SPY, written as text.', inputs: ['strategies'], fn: (strategies) => strategies.map((r) => ({ strategy: r.strategy, ci: r.active_ci_lo == null ? null : d3.format('+.1%')(r.active_ci_lo) + ' to ' + d3.format('+.1%')(r.active_ci_hi) })) });
+dash.calc('alpha_view', { title: 'Alpha 95% ranges', description: 'The 95% range of each yearly alpha, written as text.', inputs: ['alpha'], fn: (alpha) => alpha.map((r) => ({ test: r.test, ci: r.ci_lo == null ? null : d3.format('+.1%')(r.ci_lo) + ' to ' + d3.format('+.1%')(r.ci_hi) })) });
+</script>
+<script>
+dash.draw('beat_spy', (el) => VT.one(el, 'headline', 'beat_spy'));
+dash.draw('n_strat', (el) => VT.one(el, 'headline', 'n_strategies'));
+dash.draw('beat_rnd', (el) => VT.one(el, 'headline', 'beat_random'));
+dash.draw('mt_pass', (el) => VT.one(el, 'mt_summary', 'passing_t3'));
+dash.draw('mt_n', (el) => VT.one(el, 'mt_summary', 'tests'));
+dash.draw('best_at', (el) => VT.one(el, 'headline', 'best_after_tax', VT.pct));
+dash.draw('best_name', (el) => VT.one(el, 'headline', 'best_name'));
+dash.draw('spy_at', (el) => VT.one(el, 'headline', 'spy_after_tax', VT.pct));
+dash.draw('rnd_at', (el) => VT.one(el, 'headline', 'random_after_tax', VT.pct));
+dash.draw('v_alpha', (el) => VT.one(el, 'alpha', 'alpha_annual', VT.spct));
+dash.draw('v_t', (el) => VT.one(el, 'alpha', 't', VT.num2));
+dash.draw('v_pub', (el) => VT.one(el, 'alpha', 'published_alpha', VT.spct));
+dash.draw('chips', (box) => {
+  box.replaceChildren();
+  const s = dash.data('strategies');
+  if (s.status !== 'ok') return;
+  const labels = s.data.map((r) => r.strategy);
+  const sel = VT.selected(s.data);
+  labels.forEach((l) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'vt-chip'; b.setAttribute('aria-pressed', String(sel.has(l)));
+    const sw = document.createElement('span'); sw.className = 'vt-sw'; sw.style.background = VT.color(l, labels);
+    b.append(sw, document.createTextNode(l));
+    b.onclick = () => { if (sel.has(l)) sel.delete(l); else sel.add(l); dash.draw('chips'); dash.draw('equity'); };
+    box.append(b);
+  });
+});
+dash.draw('equity', (el) => {
+  el.replaceChildren();
+  const d = dash.data('equity_weekly');
+  const s = dash.data('strategies');
+  if (!VT.ready(el, d, 'the growth curves')) return;
+  const labels = s.status === 'ok' ? s.data.map((r) => r.strategy) : [...new Set(d.data.map((r) => r.strategy))];
+  const sel = s.status === 'ok' ? VT.selected(s.data) : new Set(labels);
+  const parse = d3.utcParse('%Y-%m-%d');
+  const series = d3.groups(d.data.filter((r) => sel.has(r.strategy)), (r) => r.strategy).map(([k, v]) => ({ k, pts: v.map((r) => ({ t: parse(r.week), v: +r.value })).sort((a, b) => a.t - b.t) }));
+  const all = series.flatMap((x) => x.pts);
+  if (!all.length) { const p = document.createElement('p'); p.className = 'vt-note'; p.textContent = 'Choose at least one strategy above.'; el.append(p); return; }
+  const W = el.clientWidth || 600, H = 300, m = { t: 10, r: 14, b: 26, l: 52 };
+  const x = d3.scaleUtc(d3.extent(all, (p) => p.t), [m.l, W - m.r]);
+  const y = d3.scaleLinear([Math.min(d3.min(all, (p) => p.v), 10000) * 0.95, d3.max(all, (p) => p.v) * 1.03], [H - m.b, m.t]).nice();
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Weekly growth of $10,000 for the selected strategies');
+  svg.append('g').attr('class', 'vt-grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat((v) => '$' + d3.format('~s')(v))).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 110))).tickSizeOuter(0));
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(10000)).attr('y2', y(10000)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '2 3');
+  const line = d3.line().x((p) => x(p.t)).y((p) => y(p.v));
+  svg.append('g').selectAll('path').data(series).join('path').attr('fill', 'none').style('stroke', (sr) => VT.color(sr.k, labels)).attr('stroke-width', (sr) => (sr.k.startsWith('S00') ? 2 : 1.6)).attr('stroke-dasharray', (sr) => (sr.k.startsWith('S00') ? '5 3' : null)).attr('d', (sr) => line(sr.pts));
+  const rule = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('opacity', 0);
+  const tip = document.createElement('div'); tip.className = 'vt-tip'; tip.hidden = true; el.append(tip);
+  const times = series[0].pts.map((p) => p.t);
+  const fmtD = d3.utcFormat('%b %-d, %Y'), money = d3.format('$,.0f');
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev);
+      const tt = times[d3.bisector((t) => t).center(times, x.invert(px))];
+      rule.attr('x1', x(tt)).attr('x2', x(tt)).attr('opacity', 1);
+      const vals = series.map((sr) => ({ k: sr.k, v: (sr.pts.find((p) => +p.t === +tt) || {}).v })).filter((o) => o.v != null).sort((a, b) => b.v - a.v);
+      VT.tip(tip, [fmtD(tt), ...vals.map((o) => { const sw = document.createElement('span'); sw.className = 'vt-sw'; sw.style.background = VT.color(o.k, labels); return [sw, document.createTextNode(money(o.v) + '  ' + o.k)]; })]);
+      VT.place(tip, el, x(tt), m.t);
+    })
+    .on('pointerleave', () => { tip.hidden = true; rule.attr('opacity', 0); });
+});
+dash.draw('strat_rows', (tb) => {
+  const d = dash.data('strategies');
+  const v = dash.data('strat_view');
+  const ci = new Map(v.status === 'ok' && Array.isArray(v.data) ? v.data.map((r) => [r.strategy, r.ci]) : []);
+  const spy = d.status === 'ok' ? (d.data.find((r) => r.id === 'S00_SPY') || {}).after_tax_cagr : null;
+  VT.rows(tb, d, [
+    { f: 'strategy' },
+    { f: 'cagr', fmt: VT.pct },
+    { f: 'after_tax_cagr', fmt: VT.pct, cls: (r) => (r.id === 'S00_SPY' || spy == null || r.after_tax_cagr == null ? '' : r.after_tax_cagr > spy ? 'vt-good' : 'vt-bad') },
+    { f: 'excess_cagr', fmt: VT.spct },
+    { get: (r) => ci.get(r.strategy) },
+    { f: 'max_drawdown', fmt: VT.pct },
+    { f: 'sharpe', fmt: VT.num2 },
+  ], d.status === 'ok' ? d.data : []);
+});
+dash.draw('ar', (el) => {
+  el.replaceChildren();
+  const d = dash.data('abnormal_returns');
+  if (!VT.ready(el, d, 'returns after disclosure')) return;
+  const side = VT.side || 'Purchases';
+  const rows = d.data.filter((r) => r.side === side && r.mean_ar != null).map((r) => ({ h: +r.horizon, m: +r.mean_ar, se: r.t ? Math.abs(r.mean_ar / r.t) : 0, t: r.t, n: r.n, hit: r.hit_rate })).sort((a, b) => a.h - b.h);
+  if (!rows.length) { el.textContent = '—'; return; }
+  const W = el.clientWidth || 600, H = 240, m = { t: 18, r: 12, b: 26, l: 52 };
+  const x = d3.scaleBand(rows.map((r) => r.h), [m.l, W - m.r]).padding(0.4);
+  const lo = d3.min(rows, (r) => r.m - 1.96 * r.se), hi = d3.max(rows, (r) => r.m + 1.96 * r.se);
+  const y = d3.scaleLinear([Math.min(lo, 0), Math.max(hi, 0)], [H - m.b, m.t]).nice();
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', side + ': average return over SPY by trading days held, with 95% ranges');
+  svg.append('g').attr('class', 'vt-grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('.1%'))).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickFormat((h) => h + 'd').tickSizeOuter(0));
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(0)).attr('y2', y(0)).style('stroke', 'var(--cds-chart-reference)');
+  const g = svg.append('g').selectAll('g').data(rows).join('g');
+  const cx = (r) => x(r.h) + x.bandwidth() / 2;
+  g.append('rect').attr('x', (r) => x(r.h)).attr('width', x.bandwidth()).attr('y', (r) => Math.min(y(r.m), y(0))).attr('height', (r) => Math.max(1, Math.abs(y(r.m) - y(0)))).style('fill', dash.colors[0]);
+  g.append('line').attr('x1', cx).attr('x2', cx).attr('y1', (r) => y(r.m - 1.96 * r.se)).attr('y2', (r) => y(r.m + 1.96 * r.se)).style('stroke', 'var(--color-fg)').attr('stroke-width', 1.2);
+  ['lo', 'hi'].forEach((end) => g.append('line').attr('x1', (r) => cx(r) - 4).attr('x2', (r) => cx(r) + 4).attr('y1', (r) => y(r.m + (end === 'hi' ? 1.96 : -1.96) * r.se)).attr('y2', (r) => y(r.m + (end === 'hi' ? 1.96 : -1.96) * r.se)).style('stroke', 'var(--color-fg)').attr('stroke-width', 1.2));
+  const tip = document.createElement('div'); tip.className = 'vt-tip'; tip.hidden = true; el.append(tip);
+  g.append('rect').attr('x', (r) => x(r.h) - (x.step() - x.bandwidth()) / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('pointerenter', (ev, r) => {
+      VT.tip(tip, [r.h + ' trading days held', 'Average over SPY: ' + VT.spct2(r.m), '95% range: ' + VT.spct2(r.m - 1.96 * r.se) + ' to ' + VT.spct2(r.m + 1.96 * r.se), 't = ' + VT.num2(r.t) + ', trades: ' + VT.int(r.n), 'Beat SPY: ' + VT.pct(r.hit) + ' of trades']);
+      VT.place(tip, el, cx(r) + x.bandwidth() / 2, m.t);
+    })
+    .on('pointerleave', () => { tip.hidden = true; });
+});
+dash.draw('alpha_rows', (tb) => {
+  const d = dash.data('alpha');
+  const v = dash.data('alpha_view');
+  const ci = new Map(v.status === 'ok' && Array.isArray(v.data) ? v.data.map((r) => [r.test, r.ci]) : []);
+  VT.rows(tb, d, [{ f: 'test' }, { f: 'alpha_annual', fmt: VT.spct }, { get: (r) => ci.get(r.test) }, { f: 't', fmt: VT.num2 }, { f: 'published_alpha', fmt: VT.spct }], d.status === 'ok' ? d.data : []);
+});
+dash.draw('mt_rows', (tb) => {
+  const d = dash.data('multiple_testing');
+  const rows = d.status === 'ok' ? d.data.slice().sort((a, b) => a.q_bh - b.q_bh) : [];
+  VT.rows(tb, d, [{ f: 'test' }, { f: 't', fmt: VT.num2 }, { f: 'q_bh', fmt: VT.num2 }, { f: 'passes_hlz_t3', fmt: (b) => (b ? 'Yes' : 'No') }], rows);
+});
+dash.draw('decay_rows', (tb) => {
+  const d = dash.data('decay');
+  VT.rows(tb, d, [{ f: 'delay_sessions' }, { f: 'mean_ar63', fmt: VT.spct2 }, { f: 't', fmt: VT.num2 }, { f: 'n', fmt: VT.int }], d.status === 'ok' ? d.data : []);
+});
+dash.draw('cov_rows', (tb) => {
+  const d = dash.data('coverage');
+  VT.rows(tb, d, [{ f: 'branch', fmt: (b) => b }, { f: 'transactions', fmt: VT.int }], d.status === 'ok' ? d.data : []);
+});
+VT.money = d3.format('$,.0f');
+dash.draw('fw_start', (el) => VT.one(el, 'forward', 'start', (v) => d3.utcFormat('%B %-d, %Y')(new Date(v + 'T00:00:00Z'))));
+dash.draw('fw_asof', (el) => VT.one(el, 'forward', 'as_of', (v) => d3.utcFormat('%B %-d, %Y')(new Date(v + 'T00:00:00Z'))));
+dash.draw('fw_s08', (el) => VT.one(el, 'forward', 's08_value', VT.money));
+dash.draw('fw_spy', (el) => VT.one(el, 'forward', 'spy_value', VT.money));
+dash.draw('fw_rnd', (el) => VT.one(el, 'forward', 'random_mean_value', VT.money));
+dash.draw('fw_beat', (el) => VT.one(el, 'forward', 'share_of_random_beaten', VT.pct0));
+dash.draw('fw_n', (el) => VT.one(el, 'forward', 'signals', VT.int));
+dash.draw('fw_f', (el) => VT.one(el, 'forward', 'filled', VT.int));
+dash.draw('fw_rows', (tb) => {
+  const d = dash.data('forward_signals');
+  const rows = d.status === 'ok' ? d.data : [];
+  VT.rows(tb, d, [{ f: 'detected' }, { f: 'ticker' }, { f: 'filer' }, { f: 'traded' }, { f: 'amount' }, { f: 'fill_day' }], rows);
+  if (d.status === 'ok' && !rows.length) { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'No signals yet.'; }
+  [...tb.rows].forEach((tr, i) => { if (rows[i]) tr.dataset.key = encodeURIComponent(rows[i].transaction_id); });
+});
+dash.draw('cr_rows', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('copy_rules');
+  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'Could not load this table.'; } return; }
+  const p = VT.period || '2021-26';
+  const cols = [{ f: 'strategy' }, { f: 'cagr', fmt: VT.pct }, { f: 'after_tax_cagr', fmt: VT.pct }, { f: 'spy_cagr', fmt: VT.pct }, { f: 'random_mean', fmt: VT.pct }, { f: 'share_of_random_beaten', fmt: VT.pct0, cls: (r) => (r.share_of_random_beaten >= 0.95 ? 'vt-good' : r.share_of_random_beaten < 0.5 ? 'vt-bad' : '') }, { f: 'signals', fmt: VT.int }];
+  d.data.filter((r) => r.period === p).forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.period) + ',' + encodeURIComponent(r.strategy);
+    cols.forEach((c) => { const td = tr.insertCell(); const v = r[c.f]; td.textContent = v == null ? '—' : (c.fmt ? c.fmt(v) : String(v)); const k = c.cls ? c.cls(r) : ''; if (k) td.className = k; });
+  });
+});
+VT.cr = (el, period, id, field, fmt) => { const d = dash.data('copy_rules'); if (d.status !== 'ok') { el.textContent = '—'; return; } const r = d.data.find((x) => x.period === period && x.id === id); el.textContent = r && r[field] != null ? fmt(r[field]) : '—'; };
+VT.of20 = (v) => String(Math.round(v * 20));
+dash.draw('c15', (el) => VT.cr(el, '2015-19', 'S08', 'cagr', VT.pct));
+dash.draw('c15s', (el) => VT.cr(el, '2015-19', 'S08', 'spy_cagr', VT.pct));
+dash.draw('c15r', (el) => VT.cr(el, '2015-19', 'S08', 'share_of_random_beaten', VT.of20));
+dash.draw('c17', (el) => VT.cr(el, '2017-21', 'S08', 'cagr', VT.pct));
+dash.draw('c17s', (el) => VT.cr(el, '2017-21', 'S08', 'spy_cagr', VT.pct));
+dash.draw('c17r', (el) => VT.cr(el, '2017-21', 'S08', 'share_of_random_beaten', VT.of20));
+document.querySelectorAll('#cr-period').forEach((s) => s.addEventListener('change', () => { VT.period = s.value; dash.draw('cr_rows'); }));
+document.querySelectorAll('#ar-side').forEach((s) => s.addEventListener('change', () => { VT.side = s.value; dash.draw('ar'); }));
+</script>
+<script>
+{
+  const parse = d3.utcParse('%Y-%m-%d');
+  VT.day = (s) => { const t = s ? parse(String(s).slice(0, 10)) : null; return t ? d3.utcFormat('%b %-d, %Y')(t) : '—'; };
+  VT.dayShort = (s) => { const t = s ? parse(String(s).slice(0, 10)) : null; return t ? d3.utcFormat('%b %-d')(t) : '—'; };
+  VT.short = (v) => (v == null ? '—' : '$' + d3.format('.3~s')(v).replace('G', 'B'));
+  VT.f = { q: '', side: '', min: 0, party: '', ch: '', key: false, n: 50 };
+  VT.m = { q: '', sort: 'trades', n: 50, pick: null };
+  VT.pop = { side: 'Buy', per: '1 month' };
+  VT.safeUrl = (u) => (/^https?:\/\//.test(String(u || '')) ? String(u) : null);
+  VT.el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  VT.status = (el, d, what) => { if (d.status === 'loading') { el.classList.add('dash-skeleton'); return false; } el.classList.remove('dash-skeleton'); if (d.status === 'error') el.append(VT.el('p', 'vt-note', 'Could not load ' + what + '.')); return d.status === 'ok'; };
+  VT.filtered = (rows) => {
+    const f = VT.f, q = f.q.trim().toLowerCase();
+    return rows.filter((r) => (!f.side || r.action === f.side) && (r.value || 0) >= f.min && (!f.party || r.party === f.party)
+      && (!f.ch || r.chamber === f.ch) && (!f.key || r.key_committee)
+      && (!q || String(r.member).toLowerCase().includes(q) || String(r.ticker).toLowerCase() === q || String(r.company).toLowerCase().includes(q)));
+  };
+  VT.memberRows = (rows) => {
+    const q = VT.m.q.trim().toLowerCase();
+    const out = rows.filter((r) => !q || String(r.member).toLowerCase().includes(q) || String(r.state).toLowerCase() === q);
+    const by = { trades: (a, b) => b.trades_12m - a.trades_12m, late: (a, b) => b.late_n - a.late_n,
+      best: (a, b) => (b.copy_ar63 ?? -9) - (a.copy_ar63 ?? -9), worst: (a, b) => (a.copy_ar63 ?? 9) - (b.copy_ar63 ?? 9) }[VT.m.sort];
+    return out.sort(by);
+  };
+  VT.tradeRow = (tb, r, withMember) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.id);
+    if (withMember) {
+      const c = tr.insertCell(); c.append(document.createTextNode(r.member));
+      if (r.key_committee) c.append(VT.el('span', 'vt-badge', 'Key committee'));
+      c.append(VT.el('span', 'vt-small', [r.party, r.state].filter(Boolean).join('-') + ' · ' + r.chamber));
+    }
+    tr.insertCell().append(VT.el('span', r.action === 'Buy' ? 'vt-buy' : r.action === 'Sell' ? 'vt-sell' : '', r.action));
+    tr.cells[tr.cells.length - 1].className = 'vt-l';
+    const s = tr.insertCell(); s.className = 'vt-l'; s.append(VT.el('b', '', r.ticker), VT.el('span', 'vt-small', r.company));
+    tr.insertCell().textContent = r.range || '—';
+    tr.insertCell().textContent = VT.dayShort(r.disclosed);
+    const lag = tr.insertCell();
+    if (r.days_to_file == null) lag.textContent = '—';
+    else { lag.textContent = r.days_to_file + ' days'; if (r.late) { lag.className = 'vt-bad'; lag.append(VT.el('span', 'vt-small', 'late')); } }
+    const fl = tr.insertCell(); const u = VT.safeUrl(r.filing);
+    if (u) { const a = VT.el('a', '', 'PDF'); a.href = u; a.target = '_blank'; a.rel = 'noopener'; fl.append(a); } else fl.textContent = '—';
+  };
+}
+dash.calc('week', { title: 'Trades disclosed in the latest 7 days', description: 'Counts of trades in the 7 days ending on the newest disclosure date in the feed.', inputs: ['recent_trades'], fn: (trades) => {
+  if (!trades.length) return [];
+  const end = trades.reduce((m, r) => (r.disclosed > m ? r.disclosed : m), '');
+  const start = new Date(Date.parse(end + 'T00:00:00Z') - 6 * 864e5).toISOString().slice(0, 10);
+  const w = trades.filter((r) => r.disclosed >= start);
+  return [{ end, trades: w.length, members: new Set(w.map((r) => r.member)).size, buys: w.filter((r) => r.action === 'Buy').length, sells: w.filter((r) => r.action === 'Sell').length }];
+} });
+dash.calc('sample_view', { title: 'Sample portfolio returns', description: 'Return since the start for the sample portfolio and SPY, from values of $10,000.', inputs: ['sample_summary'], fn: (summary) => summary.map((r) => ({ s08_return: r.value / 10000 - 1, spy_return: r.spy_value / 10000 - 1 })) });
+</script>
+<script>
+dash.draw('wk_end', (el) => VT.one(el, 'week', 'end', VT.dayShort));
+dash.draw('wk_n', (el) => VT.one(el, 'week', 'trades', VT.int));
+dash.draw('wk_b', (el) => VT.one(el, 'week', 'buys', VT.int));
+dash.draw('wk_s', (el) => VT.one(el, 'week', 'sells', VT.int));
+dash.draw('upd', (ul) => {
+  ul.replaceChildren();
+  const d = dash.data('updates');
+  if (!VT.status(ul, d, 'updates')) return;
+  d.data.forEach((r) => { const li = VT.el('li'); li.append(VT.el('span', 'vt-d', VT.dayShort(r.date)), VT.el('span', 'vt-k', r.kind), VT.el('span', '', r.text)); ul.append(li); });
+});
+dash.draw('tr_count', (el) => {
+  const d = dash.data('recent_trades');
+  if (d.status !== 'ok') { el.textContent = '—'; return; }
+  const n = VT.filtered(d.data).length;
+  el.textContent = 'Showing ' + VT.int(Math.min(n, VT.f.n)) + ' of ' + VT.int(n) + (n === d.data.length ? ' trades' : ' matching trades');
+});
+dash.draw('tr_rows', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('recent_trades');
+  const more = document.getElementById('tr-more');
+  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'Could not load the trades.'; } return; }
+  const rows = VT.filtered(d.data);
+  rows.slice(0, VT.f.n).forEach((r) => VT.tradeRow(tb, r, true));
+  if (!rows.length) { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'No trades match these filters.'; }
+  if (more) more.hidden = rows.length <= VT.f.n;
+});
+dash.draw('pop', (ol) => {
+  ol.replaceChildren();
+  const d = dash.data('top_stocks');
+  if (!VT.status(ol, d, 'the ranking')) return;
+  const rows = d.data.filter((r) => r.period === VT.pop.per && r.side === VT.pop.side).sort((a, b) => a.rank - b.rank).slice(0, 10);
+  if (!rows.length) { ol.append(VT.el('li', 'vt-note', 'No trades in this period.')); return; }
+  const max = d3.max(rows, (r) => r.value) || 1;
+  rows.forEach((r) => {
+    const li = VT.el('li');
+    const name = VT.el('span'); name.append(VT.el('b', '', r.ticker), VT.el('span', 'vt-small', r.company));
+    const bar = VT.el('span', 'vt-bar'); bar.style.width = (100 * r.value / max) + '%'; bar.style.background = VT.pop.side === 'Buy' ? 'var(--color-ok)' : 'var(--color-bad)';
+    const who = VT.el('span', 'vt-who', VT.int(r.trades) + (r.trades === 1 ? ' trade' : ' trades') + ' by ' + VT.int(r.members) + (r.members === 1 ? ' member' : ' members') + ': ' + r.who + ' · last ' + VT.dayShort(r.last) + ' · ');
+    const a = VT.el('a', '', 'News'); a.href = 'https://finance.yahoo.com/quote/' + encodeURIComponent(r.ticker) + '/news'; a.target = '_blank'; a.rel = 'noopener'; who.append(a);
+    li.append(VT.el('span', 'vt-n', String(r.rank)), name, bar, VT.el('span', 'vt-v', VT.short(r.value)), who);
+    ol.append(li);
+  });
+});
+dash.draw('m_rows', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('members');
+  const more = document.getElementById('m-more');
+  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'Could not load the members.'; } return; }
+  const rows = VT.memberRows(d.data.slice());
+  rows.slice(0, VT.m.n).forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.person_id);
+    const c = tr.insertCell(); const b = VT.el('button', 'vt-link', r.member); b.type = 'button'; b.dataset.pid = r.person_id; c.append(b);
+    if (r.key_committee) c.append(VT.el('span', 'vt-badge', 'Key committee'));
+    const p = tr.insertCell(); p.className = 'vt-l'; p.textContent = [r.party, r.state].filter(Boolean).join('-') + ' · ' + r.chamber;
+    tr.insertCell().textContent = VT.int(r.trades_12m) + ' (' + VT.int(r.buys_12m) + ' buys)';
+    tr.insertCell().textContent = VT.short(r.value_12m);
+    const l = tr.insertCell(); l.textContent = r.late_n ? VT.pct0(r.late_share) + ' (' + VT.int(r.late_n) + ')' : 'None'; if (r.late_share > 0.25) l.className = 'vt-bad';
+    const cr = tr.insertCell(); cr.textContent = r.copy_ar63 == null ? '—' : VT.spct(r.copy_ar63); if (r.copy_ar63 != null) cr.className = r.copy_ar63 > 0 ? 'vt-good' : 'vt-bad';
+    tr.insertCell().textContent = VT.dayShort(r.last_disclosed);
+  });
+  if (!rows.length) { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'No members match.'; }
+  if (more) more.hidden = rows.length <= VT.m.n;
+});
+dash.draw('m_detail', (box) => {
+  box.replaceChildren();
+  const m = dash.data('members'), t = dash.data('recent_trades');
+  if (m.status !== 'ok' || !VT.m.pick) return;
+  const r = m.data.find((x) => x.person_id === VT.m.pick);
+  if (!r) return;
+  const head = VT.el('div', 'vt-head'); head.append(VT.el('h3', '', r.member + ' (' + [r.party, r.state].filter(Boolean).join('-') + ', ' + r.chamber + ')'));
+  const close = VT.el('button', 'vt-more', 'Close'); close.type = 'button'; close.id = 'm-close'; head.append(close);
+  box.append(head);
+  box.append(VT.el('p', 'vt-note', VT.int(r.trades_12m) + ' trades in the last 12 months (' + VT.int(r.buys_12m) + ' buys, ' + VT.int(r.sells_12m) + ' sells), about ' + VT.short(r.value_12m) + ' in total. '
+    + (r.late_n ? VT.int(r.late_n) + ' trades reported late in the last two years. ' : 'No late reports in the last two years. ')
+    + (r.copy_ar63 == null ? 'Too few purchases to measure a copy result.' : 'Copying their purchases returned ' + VT.spct(r.copy_ar63) + ' beyond SPY over three months, on average across ' + VT.int(r.copy_n) + ' purchases.')
+    + (r.key_committee ? ' Sits on a key committee, so their purchases are S08 signals.' : '')));
+  const mine = t.status === 'ok' ? t.data.filter((x) => x.member === r.member) : [];
+  if (!mine.length) { box.append(VT.el('p', 'vt-note', 'No trades disclosed in the last 92 days.')); return; }
+  const wrap = VT.el('div', 'vt-scroll'); const tbl = VT.el('table'); const th = tbl.createTHead().insertRow();
+  ['Trade', 'Stock', 'Amount', 'Disclosed', 'Reported after', 'Filing'].forEach((h, i) => { const c = VT.el('th', i < 2 ? 'vt-l' : '', h); th.append(c); });
+  const tb = tbl.createTBody(); mine.slice(0, 25).forEach((x) => VT.tradeRow(tb, x, false));
+  wrap.append(tbl); box.append(wrap);
+  if (mine.length > 25) box.append(VT.el('p', 'vt-note', 'Showing the latest 25 of ' + VT.int(mine.length) + '. Search the Latest tab for all of them.'));
+});
+dash.draw('ss_start', (el) => VT.one(el, 'sample_summary', 'start', VT.day));
+dash.draw('ss_asof', (el) => VT.one(el, 'sample_summary', 'as_of', VT.day));
+dash.draw('ss_val', (el) => VT.one(el, 'sample_summary', 'value', VT.money));
+dash.draw('ss_spy', (el) => VT.one(el, 'sample_summary', 'spy_value', VT.money));
+dash.draw('ss_ret', (el) => VT.one(el, 'sample_view', 's08_return', VT.spct));
+dash.draw('ss_spyret', (el) => VT.one(el, 'sample_view', 'spy_return', VT.spct));
+dash.draw('ss_open', (el) => VT.one(el, 'sample_summary', 'open_positions', VT.int));
+dash.draw('ss_bought', (el) => VT.one(el, 'sample_summary', 'bought', VT.int));
+dash.draw('ss_sig', (el) => VT.one(el, 'sample_summary', 'signals', VT.int));
+dash.draw('ss_skip', (el) => VT.one(el, 'sample_summary', 'skipped_no_cash', VT.int));
+dash.draw('sw0', (el) => { el.style.background = dash.colors[0]; });
+dash.draw('ss_curve', (el) => {
+  el.replaceChildren();
+  const d = dash.data('sample_curve');
+  if (!VT.ready(el, d, 'the sample portfolio')) return;
+  const parse = d3.utcParse('%Y-%m-%d');
+  const names = ['S08 sample', 'SPY'];
+  const col = { 'S08 sample': dash.colors[0], SPY: 'var(--color-fg-muted)' };
+  const series = names.map((k) => ({ k, pts: d.data.filter((r) => r.series === k).map((r) => ({ t: parse(r.date), v: +r.value })).sort((a, b) => a.t - b.t) })).filter((s) => s.pts.length);
+  if (!series.length) return;
+  const all = series.flatMap((s) => s.pts);
+  const W = el.clientWidth || 600, H = 240, m = { t: 10, r: 14, b: 26, l: 56 };
+  const x = d3.scaleUtc(d3.extent(all, (p) => p.t), [m.l, W - m.r]);
+  const y = d3.scaleLinear(d3.extent(all.map((p) => p.v).concat([10000])), [H - m.b, m.t]).nice();
+  const svg = d3.select(el).append('svg').attr('width', W).attr('height', H).attr('role', 'img').attr('aria-label', 'Daily value of $10,000 in the sample portfolio and in SPY');
+  svg.append('g').attr('class', 'vt-grid').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(W - m.l - m.r)).tickFormat('')).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(4).tickFormat(d3.format('$,.0f'))).call((g) => g.select('.domain').remove());
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).ticks(Math.max(2, Math.floor(W / 110))).tickSizeOuter(0));
+  svg.append('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y(10000)).attr('y2', y(10000)).style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '2 3');
+  const line = d3.line().x((p) => x(p.t)).y((p) => y(p.v));
+  svg.append('g').selectAll('path').data(series).join('path').attr('fill', 'none').style('stroke', (s) => col[s.k]).attr('stroke-width', 2).attr('stroke-dasharray', (s) => (s.k === 'SPY' ? '5 3' : null)).attr('d', (s) => line(s.pts));
+  const rule = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--cds-chart-reference)').attr('opacity', 0);
+  const tip = document.createElement('div'); tip.className = 'vt-tip'; tip.hidden = true; el.append(tip);
+  const times = series[0].pts.map((p) => p.t);
+  const label = { 'S08 sample': 'Sample portfolio', SPY: 'SPY' };
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).attr('fill', 'transparent')
+    .on('pointermove', (ev) => {
+      const [px] = d3.pointer(ev);
+      const tt = times[d3.bisector((t) => t).center(times, x.invert(px))];
+      rule.attr('x1', x(tt)).attr('x2', x(tt)).attr('opacity', 1);
+      const vals = series.map((s) => ({ k: s.k, v: (s.pts.find((p) => +p.t === +tt) || {}).v })).filter((o) => o.v != null);
+      VT.tip(tip, [d3.utcFormat('%b %-d, %Y')(tt), ...vals.map((o) => { const sw = document.createElement('span'); sw.className = 'vt-sw'; sw.style.background = col[o.k]; return [sw, document.createTextNode(VT.money(o.v) + '  ' + label[o.k])]; })]);
+      VT.place(tip, el, x(tt), m.t);
+    })
+    .on('pointerleave', () => { tip.hidden = true; rule.attr('opacity', 0); });
+});
+dash.draw('ss_rows', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('sample_holdings');
+  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'Could not load the holdings.'; } return; }
+  d.data.forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.id);
+    const s = tr.insertCell(); s.append(VT.el('b', '', r.ticker), VT.el('span', 'vt-small', r.company));
+    const mm = tr.insertCell(); mm.className = 'vt-l'; mm.textContent = r.member + (r.party ? ' (' + r.party + ')' : '');
+    tr.insertCell().textContent = VT.dayShort(r.bought);
+    tr.insertCell().textContent = VT.dayShort(r.sell_by);
+    const rt = tr.insertCell(); rt.textContent = VT.spct(r.return); rt.className = r.return >= 0 ? 'vt-good' : 'vt-bad';
+    tr.insertCell().textContent = VT.pct(r.weight);
+  });
+  if (!d.data.length) { const c = tb.insertRow().insertCell(); c.colSpan = 6; c.textContent = 'Nothing held.'; }
+});
+</script>
+<script>
+{
+  const tabs = ['latest', 'popular', 'members', 'portfolio', 'research', 'about'];
+  const show = (id, link) => {
+    if (!tabs.includes(id)) id = 'latest';
+    tabs.forEach((t) => { document.querySelectorAll('#' + t).forEach((s) => { s.hidden = t !== id; }); });
+    document.querySelectorAll('.vt-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === id)));
+    if (link) dash.setLink(id);
+  };
+  document.querySelectorAll('.vt-tab').forEach((b) => b.addEventListener('click', () => show(b.dataset.tab, true)));
+  const h = (location.hash || '').slice(1);
+  if (tabs.includes(h)) show(h, false);
+  else if (h) { const t = document.getElementById(h); const sec = t && t.closest('.vt-sec'); if (sec) show(sec.id, false); }
+  let before = null;
+  window.addEventListener('beforeprint', () => { before = tabs.find((t) => { const s = document.getElementById(t); return s && !s.hidden; }); tabs.forEach((t) => document.querySelectorAll('#' + t).forEach((s) => { s.hidden = false; })); });
+  window.addEventListener('afterprint', () => { if (before) show(before, false); });
+  const on = (id, ev, fn) => document.querySelectorAll('#' + id).forEach((e) => e.addEventListener(ev, () => fn(e)));
+  const redrawTrades = () => { VT.f.n = 50; dash.draw('tr_rows'); dash.draw('tr_count'); };
+  on('f-q', 'input', (e) => { VT.f.q = e.value; redrawTrades(); });
+  on('f-side', 'change', (e) => { VT.f.side = e.value; redrawTrades(); });
+  on('f-min', 'change', (e) => { VT.f.min = +e.value; redrawTrades(); });
+  on('f-party', 'change', (e) => { VT.f.party = e.value; redrawTrades(); });
+  on('f-ch', 'change', (e) => { VT.f.ch = e.value; redrawTrades(); });
+  on('f-key', 'change', (e) => { VT.f.key = e.checked; redrawTrades(); });
+  on('tr-more', 'click', () => { VT.f.n += 50; dash.draw('tr_rows'); dash.draw('tr_count'); });
+  on('p-side', 'change', (e) => { VT.pop.side = e.value; dash.draw('pop'); });
+  on('p-per', 'change', (e) => { VT.pop.per = e.value; dash.draw('pop'); });
+  on('m-q', 'input', (e) => { VT.m.q = e.value; VT.m.n = 50; dash.draw('m_rows'); });
+  on('m-sort', 'change', (e) => { VT.m.sort = e.value; VT.m.n = 50; dash.draw('m_rows'); });
+  on('m-more', 'click', () => { VT.m.n += 50; dash.draw('m_rows'); });
+  document.querySelectorAll('#members').forEach((sec) => sec.addEventListener('click', (ev) => {
+    const det = document.getElementById('member-detail');
+    const pick = ev.target.closest && ev.target.closest('button[data-pid]');
+    if (pick) { VT.m.pick = pick.dataset.pid; if (det) { det.hidden = false; det.scrollIntoView({ block: 'nearest' }); } dash.draw('m_detail'); return; }
+    if (ev.target.closest && ev.target.closest('#m-close')) { VT.m.pick = null; if (det) det.hidden = true; }
+  }));
+}
+</script>
+
+<p class="vt-foot">Personal research project, not investment advice. Data from public House and Senate disclosures; prices from free sources and may contain errors. Updated by hand; data as of 2026-12-18.</p>
+</div>
+</body>
+</html>
