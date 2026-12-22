@@ -37,7 +37,7 @@ window.dash = (() => {
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(runAll); } };
   const load = (id) => {
     if (pending[id]) return; pending[id] = true;
-    fetch('data/' + id + '.json?v=20261221142756').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    fetch('data/' + id + '.json?v=20261222151940').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((j) => { raw[id] = Array.isArray(j) ? j : j.rows; }).catch((e) => { err[id] = String(e); }).finally(schedule);
   };
   const data = (id) => {
@@ -130,7 +130,7 @@ window.dash = (() => {
 .vt-good { color: var(--color-ok); }
 .vt-sw-ring { background: var(--color-bg) !important; border: 1.5px solid var(--color-fg); box-sizing:border-box; opacity:1; }
 .vt-sw-line { width:2px !important; border-radius:0 !important; background: var(--cds-chart-reference) !important; opacity:1; }
-.vt-vs tr.vt-pool td { font-weight: var(--cds-font-weight-medium); background: var(--cds-surface-subtle, rgba(127,127,127,.06)); }
+tr.vt-pool td { font-weight: var(--cds-font-weight-medium); background: var(--cds-surface-subtle, rgba(127,127,127,.06)); }
 .vt-vs svg { display:block; }
 .vt-bad { color: var(--color-bad); }
 .vt-link { font: inherit; color: inherit; background:none; border:0; padding:0; text-align:left; cursor:pointer; text-decoration: underline; text-decoration-color: var(--color-border-line); text-underline-offset:3px; }
@@ -329,6 +329,15 @@ window.dash = (() => {
 <tbody data-draw='oc_rows'></tbody>
 </table></div>
 <p class='vt-note'>Exact rules are in the How it works tab. Yearly growth and SPY are before tax. S10 rebalances weekly and has no after-tax figure. Strategies with few purchases (party leaders, chairs, Pelosi) sit mostly in cash, so compare them with their random runs, not with SPY.</p>
+</section>
+<section id='context-filters'>
+<div class='vt-head'><h2>Adding context: price moves and bills</h2><select class='dash-select' id='cf-period' aria-label='Period'><option value='2021-26'>Dec 2021 – Dec 2026</option><option value='2015-19'>2015–2019</option><option value='2017-21'>2017–2021</option></select></div>
+<p class='vt-note'>Two ideas from the research, each fixed before testing and run against 20 random draws. First, skip purchases the market had already priced in: stocks that rose well ahead of SPY between the member's trade and the disclosure. Second, copy only purchases linked to legislation: a bill in the company's area referred to the member's committee in the 90 days before the trade (Cohen, Diether and Malloy). Neither works in every period. Skipping already-priced stocks nudges S08 up in 2021–26 and 2015–19 but makes it worse in 2017–21. The bill link does worse than S08 without it. A third idea, news tone, needs historical news data (GDELT) that we could not reach.</p>
+<div class='vt-scroll'><table data-source='context_filters' data-row-key='period,id'>
+<thead><tr><th data-field='strategy'>Strategy</th><th data-field='cagr'>Yearly growth</th><th data-field='after_tax_cagr'>After tax</th><th data-field='spy_cagr'>SPY</th><th data-field='random_mean'>Random, 20-run average</th><th data-field='share_of_random_beaten'>Beats random runs</th><th data-field='signals'>Purchases copied</th></tr></thead>
+<tbody data-draw='cf_rows'></tbody>
+</table></div>
+<p class='vt-note'>Industry codes (SEC) were found for 79% of Congress purchases; the bill link skips the rest. Yearly growth and SPY are before tax.</p>
 </section>
 <section id='event-study'>
 <div class='vt-head'><h2>What happens after a disclosure</h2><select class='dash-select' id='ar-side' aria-label='Trade side'><option value='Purchases'>Purchases</option><option value='Sales'>Sales</option></select></div>
@@ -749,6 +758,28 @@ document.querySelectorAll('#vs-period').forEach((s) => s.addEventListener('chang
 document.querySelectorAll('#vs-sort').forEach((s) => s.addEventListener('change', () => { VT.vs.sort = s.value; dash.draw('vs_rows'); }));
 document.querySelectorAll('#vs-q').forEach((s) => s.addEventListener('input', () => { VT.vs.q = s.value; dash.draw('vs_rows'); }));
 document.querySelectorAll('#vs-more').forEach((b) => b.addEventListener('click', () => { VT.vs.all = true; dash.draw('vs_rows'); }));
+VT.cfPeriod = '2021-26';
+dash.draw('cf_rows', (tb) => {
+  tb.replaceChildren();
+  const d = dash.data('context_filters');
+  if (d.status !== 'ok') { if (d.status === 'error') { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'Could not load this table.'; } return; }
+  const rows = d.data.filter((r) => r.period === VT.cfPeriod);
+  const f = (v, fmt) => (v == null ? '—' : fmt(v));
+  rows.forEach((r) => {
+    const tr = tb.insertRow(); tr.dataset.key = encodeURIComponent(r.period) + ',' + encodeURIComponent(r.id);
+    if (r.id === 'S01' || r.id === 'S08') tr.className = 'vt-pool';
+    const n = tr.insertCell(); n.append(VT.el('span', '', r.strategy), VT.el('span', 'vt-small', r.claim));
+    tr.insertCell().textContent = f(r.cagr, VT.pct);
+    tr.insertCell().textContent = f(r.after_tax_cagr, VT.pct);
+    tr.insertCell().textContent = f(r.spy_cagr, VT.pct);
+    tr.insertCell().textContent = f(r.random_mean, VT.pct);
+    const b = tr.insertCell(); b.textContent = f(r.share_of_random_beaten, VT.pct0);
+    if (r.share_of_random_beaten != null) b.className = r.share_of_random_beaten >= 0.95 ? 'vt-good' : r.share_of_random_beaten < 0.5 ? 'vt-bad' : '';
+    tr.insertCell().textContent = f(r.signals, VT.int);
+  });
+  if (!rows.length) { const c = tb.insertRow().insertCell(); c.colSpan = 7; c.textContent = 'Not run for this period.'; }
+});
+document.querySelectorAll('#cf-period').forEach((s) => s.addEventListener('change', () => { VT.cfPeriod = s.value; dash.draw('cf_rows'); }));
 document.querySelectorAll('#oc-period').forEach((s) => s.addEventListener('change', () => { VT.ocPeriod = s.value; dash.draw('oc_rows'); }));
 document.querySelectorAll('#cr-period').forEach((s) => s.addEventListener('change', () => { VT.period = s.value; dash.draw('cr_rows'); }));
 document.querySelectorAll('#ar-side').forEach((s) => s.addEventListener('change', () => { VT.side = s.value; dash.draw('ar'); }));
@@ -1032,7 +1063,7 @@ dash.draw('fw_status', (el) => {
 }
 </script>
 
-<p class="vt-foot">Personal research project, not investment advice. Data from public House and Senate disclosures; prices from free sources and may contain errors. Updated by hand; data as of 2026-12-18.</p>
+<p class="vt-foot">Personal research project, not investment advice. Data from public House and Senate disclosures; prices from free sources and may contain errors. Updated by hand; data as of 2026-12-22.</p>
 </div>
 </body>
 </html>
