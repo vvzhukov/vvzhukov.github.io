@@ -37,7 +37,7 @@ window.dash = (() => {
   const schedule = () => { if (!queued) { queued = true; requestAnimationFrame(runAll); } };
   const load = (id) => {
     if (pending[id]) return; pending[id] = true;
-    fetch('data/' + id + '.json?v=20261222151940').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    fetch('data/' + id + '.json?v=20261222153204').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
       .then((j) => { raw[id] = Array.isArray(j) ? j : j.rows; }).catch((e) => { err[id] = String(e); }).finally(schedule);
   };
   const data = (id) => {
